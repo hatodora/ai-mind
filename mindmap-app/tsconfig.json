@@ -33,6 +33,7 @@
   "exclude": [
     "node_modules",
     "functions",
-    "firestore-tests/two-factor-functions.test.ts"
+    "firestore-tests/two-factor-functions.test.ts",
+    "firestore-tests/functions-notify.test.ts"
   ]
 }

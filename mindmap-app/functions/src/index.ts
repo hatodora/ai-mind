@@ -9,6 +9,7 @@
  *    Groq への実呼び出しをできる限り節約する
  */
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
+import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -22,6 +23,7 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import Groq from "groq-sdk";
 import { reportError, reportEvent } from "./observability";
+import { notifyInquiry, notifyReport } from "./notify";
 import {
   handleSetTwoFactorEnabled,
   handleStartTwoFactor,
@@ -933,4 +935,20 @@ export const verifyTwoFactor = onCall(
 export const setTwoFactorEnabled = onCall(
   { region: REGION, enforceAppCheck: ENFORCE_APP_CHECK },
   (request) => handleSetTwoFactorEnabled(request),
+);
+
+// ---------- 管理者へのメール通知（お問い合わせ・通報） ----------
+// 中身は notify.ts。管理画面がまだ無いので、届いたことに気づけるようにするための通知。
+// region は Firestore のロケーション（asia-northeast1）と一致させる必要がある。
+// 通知先は環境変数 ADMIN_NOTIFY_EMAIL。未設定なら警告ログだけで何も送らない。
+// notify.ts は失敗しても例外にしない（例外で終わるとトリガーが再試行され、通知が重複するため）。
+
+export const onInquiryCreated = onDocumentCreated(
+  { document: "inquiries/{id}", region: REGION, secrets: [RESEND_API_KEY] },
+  (event) => notifyInquiry(event.data?.data()),
+);
+
+export const onReportCreated = onDocumentCreated(
+  { document: "reports/{id}", region: REGION, secrets: [RESEND_API_KEY] },
+  (event) => notifyReport(event.data?.data()),
 );
