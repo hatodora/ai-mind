@@ -92,7 +92,7 @@ function SettingsForm({
     assistLevel?: AssistLevel;
     showNameInCommunity?: boolean;
   }) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: (opts?: { force?: boolean }) => Promise<void>;
 }) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState(profile.displayName);
@@ -368,7 +368,7 @@ function DangerZone({
   signOut,
 }: {
   router: ReturnType<typeof useRouter>;
-  signOut: () => Promise<void>;
+  signOut: (opts?: { force?: boolean }) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -389,7 +389,7 @@ function DangerZone({
       // Firestore・Auth が削除済み。onAuthStateChanged が発火する前に
       // 明示的にサインアウトしてローカルの状態をクリアする
       try {
-        await signOut();
+        await signOut({ force: true });
       } catch {
         // Auth が既に消えているため失敗する可能性があるが、遷移は続行
       }

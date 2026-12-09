@@ -85,7 +85,14 @@ CATEGORIES: [{"name":"トピック名","nodes":["ラベルA","ラベルB"]}]`;
   } catch (error) {
     console.error("[api/ai/review]", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unknown error" },
+      {
+        // 内部の例外メッセージ（設定漏れ・SDK のエラー文など）は本番では返さない。
+        // 原因は上の console.error で手元に残している
+        error:
+          process.env.NODE_ENV !== "production" && error instanceof Error
+            ? error.message
+            : "AIとの通信に失敗しました。少し時間をおいてお試しください",
+      },
       { status: 500 },
     );
   }

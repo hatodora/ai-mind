@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMindMapStore } from "@/store/mindmap-store";
-import { createMapInvite, inviteUrl } from "@/lib/share";
+import { createMapInvite, inviteUrl, revokeMapInvites } from "@/lib/share";
 
 /**
  * 共同編集の共有モーダル（NF-01a）。所有者のみ開ける。
@@ -15,6 +15,8 @@ export function ShareModal({ onClose }: { onClose: () => void }) {
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   if (!map) return null;
   const collaborators = Object.keys(map.sharedWith ?? {});
@@ -30,6 +32,29 @@ export function ShareModal({ onClose }: { onClose: () => void }) {
       setError("招待リンクを発行できませんでした。通信環境を確認してください");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleRevoke = async () => {
+    if (
+      !confirm(
+        "発行済みの招待リンクをすべて無効にします。参加済みのメンバーはそのままです。よろしいですか？",
+      )
+    ) {
+      return;
+    }
+    setRevoking(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await revokeMapInvites(map.id);
+      setLink(null);
+      setNotice("招待リンクを無効にしました");
+    } catch (e) {
+      console.error("招待リンクの無効化に失敗しました", e);
+      setError("招待リンクを無効にできませんでした。通信環境を確認してください");
+    } finally {
+      setRevoking(false);
     }
   };
 
@@ -87,6 +112,20 @@ export function ShareModal({ onClose }: { onClose: () => void }) {
           >
             {creating ? "発行中…" : "招待リンクを発行する"}
           </button>
+        )}
+
+        <button
+          onClick={() => void handleRevoke()}
+          disabled={revoking}
+          className="mb-5 w-full rounded-full py-1.5 text-[11px] text-muted underline underline-offset-4 transition-colors hover:text-danger disabled:opacity-40"
+        >
+          {revoking ? "無効にしています…" : "発行済みのリンクをすべて無効にする"}
+        </button>
+
+        {notice && (
+          <div className="mb-4 rounded-[10px] bg-page px-3.5 py-2.5 text-xs text-muted">
+            {notice}
+          </div>
         )}
 
         {error && (

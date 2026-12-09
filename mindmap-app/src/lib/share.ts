@@ -19,6 +19,13 @@ export async function acceptMapInvite(token: string): Promise<string> {
   return (res.data as { mapId: string }).mapId;
 }
 
+/** 発行済みの招待リンクをすべて無効にする。無効にした件数を返す */
+export async function revokeMapInvites(mapId: string): Promise<number> {
+  const fn = httpsCallable(firebaseFunctions(), "revokeMapInvites");
+  const res = await fn({ mapId });
+  return (res.data as { revoked: number }).revoked;
+}
+
 /** 招待リンクのURLを組み立てる */
 export function inviteUrl(token: string): string {
   return `${window.location.origin}/join/${token}`;

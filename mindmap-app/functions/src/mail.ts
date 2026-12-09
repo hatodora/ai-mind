@@ -5,9 +5,11 @@
  * 送信先を差し替えられる形にしてある。環境変数 MAIL_PROVIDER で選ぶ。
  *
  *   resend  … Resend の API（本番）
- *   console … ログに出すだけ（開発・CI。既定）
+ *   console … ログに出すだけ（エミュレータ専用。既定）
  *
- * 既定を console にしてあるので、契約前でも実装とテストは進められる。
+ * 既定を console にしてあるので、契約前でもローカルで実装とテストは進められる。
+ * ただし本番（エミュレータ以外）で resend 以外のままだと、コードを漏らさないよう
+ * 送信を失敗させる。
  * 本番で resend にするときは、Secret に RESEND_API_KEY を入れ、
  * MAIL_FROM に «認証済みドメインの» 差出人を設定すること。
  * 詳しい手順は SECURITY_PRODUCTION.md を参照。
@@ -37,7 +39,9 @@ function fromAddress(): string {
 
 /** 本番で送信できる設定になっているか。運用チェック用 */
 export function isMailConfigured(): boolean {
-  return provider() === "console" || Boolean(process.env.RESEND_API_KEY);
+  return provider() === "resend"
+    ? Boolean(process.env.RESEND_API_KEY)
+    : process.env.FUNCTIONS_EMULATOR === "true";
 }
 
 /**
@@ -87,6 +91,14 @@ export async function sendMail(msg: MailMessage): Promise<void> {
   if (provider() === "resend") {
     await sendViaResend(msg);
     return;
+  }
+  // 本番で設定漏れがあっても、確認コードと宛先をログに残してはいけない。
+  // ログを読める人（運用者・連携サービス）がコードを手に入れられてしまうため、
+  // console は Functions のエミュレータ上でだけ許し、それ以外は止める
+  if (process.env.FUNCTIONS_EMULATOR !== "true") {
+    throw new Error(
+      "MAIL_PROVIDER が resend に設定されていないため、メールを送信できません",
+    );
   }
   logger.info("[MAIL_PROVIDER=console] メールを送信したつもりになります", {
     to: msg.to,

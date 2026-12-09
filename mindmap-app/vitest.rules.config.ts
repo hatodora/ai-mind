@@ -6,6 +6,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["firestore-tests/**/*.test.ts"],
+    // ファイルは直列で流す。rules.test.ts は各テストの前にエミュレータの
+    // 全データを消す（clearFirestore）ので、並列だと他のファイルのデータまで消える
+    fileParallelism: false,
     testTimeout: 20000,
     hookTimeout: 20000,
   },

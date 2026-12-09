@@ -117,3 +117,37 @@ describe("resendWaitSeconds", () => {
     expect(resendWaitSeconds(NOW - 59_500, NOW, 60_000)).toBe(1);
   });
 });
+
+describe("サインインへの束縛（auth_time）", () => {
+  const sec = (ms: number) => Math.floor(ms / 1000);
+
+  it("サインインより前に通した検証は «通っていない» 扱い（パスワードを盗んだ別人）", () => {
+    const claims = {
+      mfaRequired: true,
+      mfa: NOW - 2 * 24 * 60 * 60 * 1000, // 本人が2日前に通した
+      auth_time: sec(NOW - 5000), // 別人がいま新しくサインイン
+    };
+    expect(hasFreshVerification(claims, NOW)).toBe(false);
+    expect(needsTwoFactor(claims, NOW)).toBe(true);
+  });
+
+  it("同じサインインの中で通した検証は有効", () => {
+    const claims = {
+      mfaRequired: true,
+      mfa: NOW - 60 * 1000,
+      auth_time: sec(NOW - 3 * 24 * 60 * 60 * 1000),
+    };
+    expect(needsTwoFactor(claims, NOW)).toBe(false);
+  });
+
+  it("auth_time が無い・数値でないときは束縛せず、期限だけで判定する", () => {
+    for (const authTime of [undefined, null, "x", NaN]) {
+      expect(
+        needsTwoFactor(
+          { mfaRequired: true, mfa: NOW - 1000, auth_time: authTime },
+          NOW,
+        ),
+      ).toBe(false);
+    }
+  });
+});

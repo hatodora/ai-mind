@@ -47,6 +47,52 @@ const HOURLY_ISSUE_LIMIT = 5;
  */
 const SETTINGS_FRESH_MS = 10 * 60 * 1000;
 
+/**
+ * 一度コードを通したら、この期間は聞き直さない（通常の利用）。
+ * src/lib/two-factor.ts の MFA_SESSION_MS と同じ値。firestore.rules にも同じ数字がある。
+ */
+export const MFA_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * その mfa 検証が «このサインイン» の後に行われたものか。
+ *
+ * mfa クレームはユーザー単位で、サインインのたびには消えない。
+ * これを見ないと、利用者が30日以内にコードを通したあとは、
+ * パスワードを盗んだ別人が新しくサインインしてもコード無しで通ってしまう。
+ * auth_time（その端末で最後にサインインした時刻・秒）より後の検証だけを有効にする。
+ *
+ * auth_time が無いトークンは、判定材料が無いので «束縛しない» 扱いにする。
+ */
+export function mfaBoundToSession(token: Record<string, unknown>): boolean {
+  const at = token.mfa;
+  if (typeof at !== "number" || !Number.isFinite(at)) return false;
+  const authTime = token.auth_time;
+  if (typeof authTime === "number" && Number.isFinite(authTime)) {
+    return at >= authTime * 1000;
+  }
+  return true;
+}
+
+/**
+ * 2要素認証を有効にしている利用者が、いま実質的な操作をしてよいか。
+ * 有効にしていない人は常に true。Firestore ルールの mfaSatisfied() と同じ考え方。
+ *
+ * Callable Functions は Firestore ルールを通らない。ここで見ないと、
+ * パスワードだけでアカウント削除・招待の発行・AI の消費ができてしまう。
+ */
+export function mfaSessionOk(
+  token: Record<string, unknown>,
+  nowMs: number,
+): boolean {
+  if (token.mfaRequired !== true) return true;
+  const at = token.mfa;
+  if (typeof at !== "number" || !Number.isFinite(at)) return false;
+  // 未来の時刻は壊れた値。通すと期限が効かなくなる
+  if (at > nowMs) return false;
+  if (nowMs - at >= MFA_SESSION_MS) return false;
+  return mfaBoundToSession(token);
+}
+
 interface Challenge {
   codeHash: string;
   salt: string;
@@ -210,45 +256,53 @@ export async function handleVerifyTwoFactor(
   const ref = challengeRef(uid);
 
   // 照合もトランザクションで。並列に送られた総当たりで
-  // 試行回数がすり抜けないようにする
-  await getFirestore().runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) {
-      throw new HttpsError(
-        "failed-precondition",
-        "確認コードが発行されていません。送信し直してください",
-      );
-    }
-    const ch = snap.data() as Challenge;
+  // 試行回数がすり抜けないようにする。
+  //
+  // 重要: トランザクションのコールバックが例外を投げるとロールバックされ、
+  // その中の書き込み（試行回数の加算・期限切れの削除）は捨てられる。
+  // 失敗の理由は «値として返し», コミットが済んでから投げること。
+  const failure = await getFirestore().runTransaction(
+    async (tx): Promise<HttpsError | null> => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) {
+        return new HttpsError(
+          "failed-precondition",
+          "確認コードが発行されていません。送信し直してください",
+        );
+      }
+      const ch = snap.data() as Challenge;
 
-    if (now > ch.expiresAt) {
+      if (now > ch.expiresAt) {
+        tx.delete(ref);
+        return new HttpsError(
+          "deadline-exceeded",
+          "確認コードの期限が切れました。送信し直してください",
+        );
+      }
+      if (ch.attempts >= MAX_ATTEMPTS) {
+        return new HttpsError(
+          "resource-exhausted",
+          "入力を間違えた回数が上限に達しました。送信し直してください",
+        );
+      }
+
+      if (!sameHash(hashCode(code, ch.salt), ch.codeHash)) {
+        tx.update(ref, { attempts: FieldValue.increment(1) });
+        const left = MAX_ATTEMPTS - ch.attempts - 1;
+        return new HttpsError(
+          "permission-denied",
+          left > 0
+            ? `確認コードが違います（あと${left}回）`
+            : "入力を間違えた回数が上限に達しました。送信し直してください",
+        );
+      }
+
+      // 使い切ったコードは残さない
       tx.delete(ref);
-      throw new HttpsError(
-        "deadline-exceeded",
-        "確認コードの期限が切れました。送信し直してください",
-      );
-    }
-    if (ch.attempts >= MAX_ATTEMPTS) {
-      throw new HttpsError(
-        "resource-exhausted",
-        "入力を間違えた回数が上限に達しました。送信し直してください",
-      );
-    }
-
-    if (!sameHash(hashCode(code, ch.salt), ch.codeHash)) {
-      tx.update(ref, { attempts: FieldValue.increment(1) });
-      const left = MAX_ATTEMPTS - ch.attempts - 1;
-      throw new HttpsError(
-        "permission-denied",
-        left > 0
-          ? `確認コードが違います（あと${left}回）`
-          : "入力を間違えた回数が上限に達しました。送信し直してください",
-      );
-    }
-
-    // 使い切ったコードは残さない
-    tx.delete(ref);
-  });
+      return null;
+    },
+  );
+  if (failure) throw failure;
 
   await mergeClaims(uid, { mfa: now });
   return { verifiedAt: now };
@@ -269,10 +323,13 @@ export async function handleSetTwoFactorEnabled(
   // 有効化も無効化も、直前に6桁コードを通していることを求める。
   // 無効化を素通りさせると、パスワードを盗んだ相手が
   // 自分で締め出しを解除できてしまい、機能そのものが意味を失う。
-  const verifiedAt = request.auth?.token.mfa;
+  const token = (request.auth?.token ?? {}) as Record<string, unknown>;
+  const verifiedAt = token.mfa;
   if (
     typeof verifiedAt !== "number" ||
-    Date.now() - verifiedAt > SETTINGS_FRESH_MS
+    Date.now() - verifiedAt > SETTINGS_FRESH_MS ||
+    // このサインインより前の検証では足りない（別人が新しく入った場合）
+    !mfaBoundToSession(token)
   ) {
     throw new HttpsError(
       "failed-precondition",

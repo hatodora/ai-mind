@@ -21,11 +21,17 @@ import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import {
   firebaseAuth,
   firebaseDb,
+  flushPendingWrites,
   isFirebaseConfigured,
+  wipeLocalFirestoreCache,
 } from "@/lib/firebase";
 import { createFirestoreRepo, localRepo, setRepo } from "@/lib/repo";
 import { DEFAULT_ASSIST_LEVEL } from "@/lib/gauge";
-import { DEFAULT_PERSONALITY, MAX_BIRTHDATE_EDITS } from "@/lib/ai-persona";
+import {
+  DEFAULT_PERSONALITY,
+  MAX_BIRTHDATE_EDITS,
+  ageFromBirthDate,
+} from "@/lib/ai-persona";
 import { hasAcceptedCurrentTerms } from "@/lib/terms";
 import type { AIPersonality, AssistLevel, UserProfile } from "@/types";
 import {
@@ -69,7 +75,11 @@ interface AuthState {
   signInGoogle: () => Promise<void>;
   signUpEmail: (email: string, password: string) => Promise<void>;
   signInEmail: (email: string, password: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  /**
+   * サインアウトして端末のキャッシュも消し、ページを読み直す。
+   * force: 未送信の変更があっても確認せず進める（退会直後など、送る先が無いとき）
+   */
+  signOut: (opts?: { force?: boolean }) => Promise<void>;
   resendVerification: () => Promise<void>;
   /** 確認メールのクリック後に emailVerified を再取得する */
   refreshUser: () => Promise<void>;
@@ -197,8 +207,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signInWithEmailAndPassword(firebaseAuth(), email, password);
   }, []);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (opts?: { force?: boolean }) => {
+    // 未送信の変更（オフライン中の編集）は、サインアウトすると送れなくなる。
+    // 先に送り切り、送れなければ本人に確かめる
+    const flushed = opts?.force ? true : await flushPendingWrites();
+    if (
+      !flushed &&
+      typeof window !== "undefined" &&
+      !window.confirm(
+        "まだ送信できていない変更があります。このままサインアウトすると、その変更は失われます。サインアウトしますか？",
+      )
+    ) {
+      return;
+    }
     await fbSignOut(firebaseAuth());
+    // 端末に残るマップ・プロフィールの控えを消す（共有端末で次の人に見せない）。
+    // 消したあとの Firestore は使えないので、ページを読み直して初期状態に戻す
+    await wipeLocalFirestoreCache();
+    if (typeof window !== "undefined") window.location.replace("/");
   }, []);
 
   const resendVerification = useCallback(async () => {
@@ -262,7 +288,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         uid: u.uid,
         email: u.email ?? "",
         displayName: input.displayName?.trim() || randomDisplayName(),
-        age: input.age,
+        // 年齢は誕生日から導出する。呼び出し側が古い age を渡しても
+        // （誕生日をまたいだあとの再保存など）、ルールの照合とずれないようにする
+        age: (birthDate ? ageFromBirthDate(birthDate) : null) ?? input.age,
         ...(birthDate ? { birthDate, birthDateEdits } : {}),
         photoURL: input.photoURL ?? u.photoURL ?? null,
         assistLevel:
@@ -276,6 +304,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // 保存は全置換なので、この画面が扱わない項目も引き継がないと消える
         ...(profile?.tutorialCompletedAt !== undefined
           ? { tutorialCompletedAt: profile.tutorialCompletedAt }
+          : {}),
+        // 2要素認証の控え。ルールは «あるものは同じ値で送り返す» ことを求めるので、
+        // 落とすと有効にしている人のプロフィール保存がすべて拒否される
+        ...(profile?.twoFactorEnabled !== undefined
+          ? { twoFactorEnabled: profile.twoFactorEnabled }
+          : {}),
+        ...(profile?.twoFactorEnabledAt !== undefined
+          ? { twoFactorEnabledAt: profile.twoFactorEnabledAt }
           : {}),
         role: profile?.role ?? "user",
         createdAt: profile?.createdAt ?? now,

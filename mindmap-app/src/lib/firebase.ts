@@ -8,8 +8,11 @@ import { getAuth, type Auth } from "firebase/auth";
 import {
   getFirestore,
   initializeFirestore,
+  clearIndexedDbPersistence,
   persistentLocalCache,
   persistentMultipleTabManager,
+  terminate,
+  waitForPendingWrites,
   type Firestore,
 } from "firebase/firestore";
 import { getFunctions, type Functions } from "firebase/functions";
@@ -135,6 +138,49 @@ export function firebaseDb(): Firestore {
     db = getFirestore(app);
   }
   return db;
+}
+
+/**
+ * 端末に残った Firestore のキャッシュ（IndexedDB）を消す。
+ *
+ * persistentLocalCache は «誰のデータか» を区別せず端末に残す。
+ * サインアウトしてもマップ・プロフィール・投稿の控えが残るので、
+ * 学校などの共有端末では次に使う人が読めてしまう。サインアウト時に必ず消す。
+ *
+ * 呼ぶ前に flushPendingWrites() で未送信の変更を送り切っておくこと。
+ * 消したあとの Firestore は使えない（終了済み）ので、呼び出し側でページを読み直す。
+ * 消せたら true。IndexedDB を使っていない環境などで消せなければ false。
+ */
+export async function wipeLocalFirestoreCache(): Promise<boolean> {
+  if (!db) return true;
+  const current = db;
+  try {
+    await terminate(current);
+    await clearIndexedDbPersistence(current);
+    db = null;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * オフライン中の編集など、まだサーバーへ届いていない書き込みを送り切る。
+ * 時間内に送り切れなければ false（まだ未送信の変更が残っている）。
+ */
+export async function flushPendingWrites(timeoutMs = 4000): Promise<boolean> {
+  if (!db) return true;
+  try {
+    await Promise.race([
+      waitForPendingWrites(db),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("timeout")), timeoutMs),
+      ),
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function firebaseFunctions(): Functions {

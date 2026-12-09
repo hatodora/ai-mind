@@ -26,6 +26,7 @@ import {
   handleSetTwoFactorEnabled,
   handleStartTwoFactor,
   handleVerifyTwoFactor,
+  mfaSessionOk,
 } from "./two-factor";
 
 initializeApp();
@@ -83,6 +84,20 @@ function requireVerifiedUser(request: CallableRequest): string {
     throw new HttpsError(
       "permission-denied",
       "メールアドレスの確認が完了していません",
+    );
+  }
+  // 2要素認証を有効にしている人は、検証が生きていること。
+  // Callable は Firestore ルールを通らないので、ここで見ないと
+  // パスワードだけでアカウント削除・招待の発行・AI の消費ができてしまう
+  if (
+    !mfaSessionOk(
+      request.auth.token as unknown as Record<string, unknown>,
+      Date.now(),
+    )
+  ) {
+    throw new HttpsError(
+      "permission-denied",
+      "2要素認証の確認が必要です。確認コードを入力してください",
     );
   }
   return request.auth.uid;
@@ -488,6 +503,11 @@ export const acceptMapInvite = onCall(
         throw new HttpsError("not-found", "マップが見つかりません");
       }
       const data = snap.data()!;
+      // 発行者が今もこのマップの所有者であること。
+      // 所有者が変わった・発行者が退会した古いリンクで入れてしまわないように
+      if (data.ownerId !== inviteSnap.data()!.ownerUid) {
+        throw new HttpsError("not-found", "招待リンクが無効か、期限切れです");
+      }
       if (data.ownerId === uid) return; // 所有者本人は参加処理不要
       const sharedWith = { ...(data.sharedWith ?? {}) } as Record<string, string>;
       if (
@@ -515,6 +535,35 @@ export const acceptMapInvite = onCall(
   },
 );
 
+/**
+ * 発行済みの招待リンクをすべて無効にする。
+ * リンクは7日間・複数人が使えるので、漏れたと気づいたときの止め方が要る。
+ * 参加済みのメンバーはそのまま（外すのは共有モーダルの「外す」）。
+ */
+export const revokeMapInvites = onCall(
+  { region: REGION, enforceAppCheck: ENFORCE_APP_CHECK },
+  async (request) => {
+    const uid = requireVerifiedUser(request);
+    const mapId = request.data?.mapId;
+    if (typeof mapId !== "string" || mapId.length === 0 || mapId.length > 128) {
+      throw new HttpsError("invalid-argument", "mapId が不正です");
+    }
+    const mapSnap = await db.doc(`maps/${mapId}`).get();
+    if (!mapSnap.exists || mapSnap.data()!.ownerId !== uid) {
+      throw new HttpsError(
+        "permission-denied",
+        "このマップの所有者ではありません",
+      );
+    }
+    const invites = await db
+      .collection("invites")
+      .where("mapId", "==", mapId)
+      .get();
+    await runBatched(invites.docs.map((d) => (b: WriteBatch) => b.delete(d.ref)));
+    return { revoked: invites.size };
+  },
+);
+
 // ---------- deleteAccount（REL-02）----------
 // 退会時に本人のデータを完全に削除する（＝匿名化しない）。
 // クライアントから直接消せないもの（他人の投稿へ書いた自コメント・
@@ -529,7 +578,9 @@ export const acceptMapInvite = onCall(
 //      （投稿本体の commentCount を投稿単位でまとめて減算）
 //   5. users/{uid}/bookmarks/* / private/* サブコレクション
 //   6. users/{uid} 本体
-//   7. Firebase Auth ユーザー本体（=次回以降ログイン不可）
+//   7. 2要素認証の控え（twoFactorChallenges）・自分が発行した招待（invites）・
+//      自分が送ったお問い合わせ（inquiries。メールアドレスを含むため）
+//   8. Firebase Auth ユーザー本体（=次回以降ログイン不可）
 
 /** Firestore の batch は1回500操作までなので分割して commit する */
 const BATCH_LIMIT = 400;
@@ -638,7 +689,19 @@ export const deleteAccount = onCall(
     // ---- 6. users/{uid} 本体を削除 ----
     await userRef.delete();
 
-    // ---- 7. Firebase Auth ユーザーを削除（=以降ログイン不可） ----
+    // ---- 7. 付随データ（個人情報・秘密を含むもの）----
+    // 退会後に招待リンクが生き残らないよう、自分が発行したものは必ず消す
+    const [invitesSnap, inquiriesSnap] = await Promise.all([
+      db.collection("invites").where("ownerUid", "==", uid).get(),
+      db.collection("inquiries").where("submittedByUid", "==", uid).get(),
+    ]);
+    await runBatched([
+      ...invitesSnap.docs.map((d) => (b: WriteBatch) => b.delete(d.ref)),
+      ...inquiriesSnap.docs.map((d) => (b: WriteBatch) => b.delete(d.ref)),
+      (b: WriteBatch) => b.delete(db.doc(`twoFactorChallenges/${uid}`)),
+    ]);
+
+    // ---- 8. Firebase Auth ユーザーを削除（=以降ログイン不可） ----
     // Firestore 側を先に消しておくと、Auth 削除だけ失敗しても再実行で完了できる
     try {
       await getAuth().deleteUser(uid);

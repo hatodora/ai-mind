@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { safeInternalPath } from "@/lib/safe-redirect";
 import { Suspense, useEffect, useState } from "react";
 import { PageSkeleton } from "@/components/Skeleton";
 import { useAuth } from "@/contexts/AuthContext";
@@ -33,7 +34,8 @@ function TermsAcceptInner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const nextPath = params.get("next") || "/";
+  // 外部サイトへ飛ばされないよう、自サイト内のパスだけを通す
+  const nextPath = safeInternalPath(params.get("next"));
 
   useEffect(() => {
     if (initializing) return;

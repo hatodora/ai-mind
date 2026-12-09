@@ -68,17 +68,47 @@ function adminCtx(uid: string) {
   });
 }
 
+/** その年齢になる誕生日（今年の1月1日から age 年前）。UTC の「今日」で満 age 歳 */
+function birthDateForAge(age: number): string {
+  return `${new Date().getUTCFullYear() - age}-01-01`;
+}
+
+/** firestore.rules の ageOn() と同じ計算（UTC） */
+function ageOf(birthDate: string): number {
+  const [y, m, d] = birthDate.split("-").map(Number);
+  const t = new Date();
+  const passed =
+    t.getUTCMonth() + 1 > m || (t.getUTCMonth() + 1 === m && t.getUTCDate() >= d);
+  return t.getUTCFullYear() - y - (passed ? 0 : 1);
+}
+
+/**
+ * 誕生日と年齢は食い違わせられない（ルールが照合する）ので、
+ * どちらか片方だけ指定されたら、もう片方を合わせて作る。
+ */
 function validUserDoc(uid: string, overrides: Record<string, unknown> = {}) {
+  const birthDate =
+    (overrides.birthDate as string | undefined) ??
+    birthDateForAge((overrides.age as number | undefined) ?? 20);
+  const age = (overrides.age as number | undefined) ?? ageOf(birthDate);
   return {
     uid,
     email: `${uid}@example.com`,
     displayName: "テストユーザー",
-    age: 20,
+    age,
+    birthDate,
     role: "user",
     createdAt: now(),
     updatedAt: now(),
     ...overrides,
   };
+}
+
+/** 誕生日を持たない旧プロフィール（誕生日の入力が必須になる前に作られたもの） */
+function legacyUserDoc(uid: string, age = 20) {
+  const doc: Record<string, unknown> = validUserDoc(uid, { age });
+  delete doc.birthDate;
+  return doc;
 }
 
 // ---------- users/{uid} ----------
@@ -358,21 +388,18 @@ describe("posts/{postId}", () => {
 
   it("投稿本体の更新はcommentCountの±1以外を拒否する", async () => {
     await seedProfile("u1", 20);
+    // createdAt は呼ぶたびに変わるので、同じ投稿データを使い回す
+    // （別の値で送ると «commentCount だけの更新» にならない）
+    const post = validPostDoc("p1", "u1");
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      await ctx.firestore().doc("posts/p1").set(validPostDoc("p1", "u1"));
+      await ctx.firestore().doc("posts/p1").set(post);
     });
     const db = verifiedCtx("u1").firestore();
     await assertSucceeds(
-      db.doc("posts/p1").set(
-        { ...validPostDoc("p1", "u1"), commentCount: 1 },
-        { merge: true },
-      ),
+      db.doc("posts/p1").set({ ...post, commentCount: 1 }, { merge: true }),
     );
     await assertFails(
-      db.doc("posts/p1").set(
-        { ...validPostDoc("p1", "u1"), theme: "書き換え" },
-        { merge: true },
-      ),
+      db.doc("posts/p1").set({ ...post, theme: "書き換え" }, { merge: true }),
     );
   });
 
@@ -525,6 +552,9 @@ describe("2要素認証", () => {
     return verifiedCtx(uid, {
       mfaRequired: true,
       ...(sinceMs === null ? {} : { mfa: now() - sinceMs }),
+      // サインインは検証より前（＝同じサインインの中で通した）。
+      // テスト基盤が既定で入れる auth_time（=いま）だと、検証がそれより前になってしまう
+      auth_time: Math.floor((now() - (sinceMs ?? 0)) / 1000) - 60,
     });
   }
 
@@ -644,5 +674,180 @@ describe("2要素認証", () => {
     await assertFails(
       ctx.firestore().doc("twoFactorChallenges/mfa9").set({ codeHash: "x" }),
     );
+  });
+  it("検証より後にサインインした別人は、30日以内でも通れない", async () => {
+    // mfa はユーザー単位のクレーム。サインインのたびに消えるわけではないので、
+    // パスワードを盗んだ別人が新しく入ったときに素通りしないこと
+    const thief = verifiedCtx("mfaA", {
+      mfaRequired: true,
+      mfa: now() - 2 * DAY, // 本人が2日前に通した
+      auth_time: Math.floor(now() / 1000) - 5, // 別人がいま新しくサインイン
+    });
+    await assertFails(
+      thief.firestore().doc("users/mfaA").set(validUserDoc("mfaA")),
+    );
+  });
+
+  it("同じサインインの中で通した検証は有効", async () => {
+    const owner = verifiedCtx("mfaB", {
+      mfaRequired: true,
+      mfa: now() - 60 * 1000,
+      auth_time: Math.floor((now() - 2 * DAY) / 1000), // 2日前にサインイン、1分前にコード
+    });
+    await assertSucceeds(
+      owner.firestore().doc("users/mfaB").set(validUserDoc("mfaB")),
+    );
+  });
+
+  it("auth_time が数値でないトークンでは束縛せず、従来の30日で判定する", async () => {
+    // 前提が外れても、有効にしている人を締め出さないための安全弁。
+    // （テスト基盤は auth_time を既定で入れるので、数値でない値で «束縛できない» 状態を作る）
+    const ctx = testEnv.authenticatedContext("mfaC", {
+      email: "mfaC@example.com",
+      email_verified: true,
+      mfaRequired: true,
+      mfa: now() - 60 * 1000,
+      auth_time: null as unknown as number,
+    });
+    await assertSucceeds(
+      ctx.firestore().doc("users/mfaC").set(validUserDoc("mfaC")),
+    );
+  });
+
+  it("2要素認証を有効にしている人のプロフィール保存が拒否されない", async () => {
+    // saveProfile は全置換。控え（twoFactorEnabled）を落とさず送り返せること
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("users/mfaD").set(
+        validUserDoc("mfaD", { twoFactorEnabled: true, twoFactorEnabledAt: 1 }),
+      );
+    });
+    const ctx = mfaCtx("mfaD", 60 * 1000);
+    await assertSucceeds(
+      ctx.firestore().doc("users/mfaD").set(
+        validUserDoc("mfaD", {
+          twoFactorEnabled: true,
+          twoFactorEnabledAt: 1,
+          displayName: "名前だけ変える",
+        }),
+      ),
+    );
+    // 控えを落とした保存は拒否（無効化を装えないため）
+    await assertFails(
+      ctx.firestore().doc("users/mfaD").set(validUserDoc("mfaD")),
+    );
+  });
+});
+
+// ---------- 年齢の申告・プロフィール削除・所有者の付け替え（セキュリティ監査） ----------
+describe("年齢の申告", () => {
+  it("新規作成は誕生日が必須", async () => {
+    const db = verifiedCtx("a1").firestore();
+    await assertFails(db.doc("users/a1").set(legacyUserDoc("a1")));
+    await assertSucceeds(db.doc("users/a1").set(validUserDoc("a1")));
+  });
+
+  it("誕生日と食い違う年齢は保存できない（15歳未満が30歳を名乗れない）", async () => {
+    const db = verifiedCtx("a2").firestore();
+    await assertFails(
+      db.doc("users/a2").set(
+        validUserDoc("a2", { birthDate: birthDateForAge(12), age: 30 }),
+      ),
+    );
+  });
+
+  it("誕生日をまたいだ古い年齢（±1）は受け付ける", async () => {
+    const db = verifiedCtx("a3").firestore();
+    await assertSucceeds(
+      db.doc("users/a3").set(
+        validUserDoc("a3", { birthDate: birthDateForAge(20), age: 19 }),
+      ),
+    );
+  });
+
+  it("形式の不正な誕生日は拒否", async () => {
+    const db = verifiedCtx("a4").firestore();
+    await assertFails(
+      db.doc("users/a4").set(validUserDoc("a4", { birthDate: "2000/01/01" })),
+    );
+  });
+
+  it("誕生日の無い旧プロフィールは、年齢を書き換えられない", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("users/a5").set(legacyUserDoc("a5", 12));
+    });
+    const db = verifiedCtx("a5").firestore();
+    // 12歳が30歳に書き換える → 拒否
+    await assertFails(db.doc("users/a5").set(legacyUserDoc("a5", 30)));
+    // 同じ値のまま他の項目を更新するのは許す
+    await assertSucceeds(
+      db.doc("users/a5").set({ ...legacyUserDoc("a5", 12), displayName: "変更" }),
+    );
+    // 誕生日を足して年齢を確定させるのも許す
+    await assertSucceeds(
+      db.doc("users/a5").set(validUserDoc("a5", { age: 12 })),
+    );
+  });
+
+  it("15歳以上の判定は申告値ではなく誕生日で行う", async () => {
+    // age を偽った古いデータ（ルール導入前）が残っていても、投稿はできない
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("users/a6").set({
+        ...validUserDoc("a6", { birthDate: birthDateForAge(12) }),
+        age: 30,
+      });
+      await ctx.firestore().doc("users/a7").set(legacyUserDoc("a7", 30));
+    });
+    const post = (id: string, uid: string) => ({
+      id,
+      authorUid: uid,
+      authorName: null,
+      theme: "テーマ",
+      rootLabel: "ルート",
+      nodes: [{ label: "ルート", role: "root" }],
+      edges: [],
+      commentCount: 0,
+      createdAt: now(),
+    });
+    await assertFails(
+      verifiedCtx("a6").firestore().doc("posts/pa6").set(post("pa6", "a6")),
+    );
+    // 誕生日の無い旧プロフィールは、従来どおり age で判定する
+    await assertSucceeds(
+      verifiedCtx("a7").firestore().doc("posts/pa7").set(post("pa7", "a7")),
+    );
+  });
+});
+
+describe("プロフィールの削除", () => {
+  it("本人でも直接は消せない（退会は deleteAccount を通す）", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("users/d1").set(validUserDoc("d1"));
+    });
+    await assertFails(verifiedCtx("d1").firestore().doc("users/d1").delete());
+    await assertSucceeds(adminCtx("adm").firestore().doc("users/d1").delete());
+  });
+});
+
+describe("マップの所有者", () => {
+  it("所有者でも ownerId を他人へ付け替えられない", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("maps/o1").set({
+        id: "o1",
+        theme: "テーマ",
+        nodes: [],
+        edges: [],
+        currentTurn: "user",
+        turnCount: 0,
+        aiGauge: 0,
+        ownerId: "own1",
+        visibility: "private",
+        sharedWith: {},
+        createdAt: now(),
+        updatedAt: now(),
+      });
+    });
+    const db = verifiedCtx("own1").firestore();
+    await assertFails(db.doc("maps/o1").update({ ownerId: "victim" }));
+    await assertSucceeds(db.doc("maps/o1").update({ theme: "更新" }));
   });
 });

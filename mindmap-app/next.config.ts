@@ -9,6 +9,13 @@ import { withSentryConfig } from "@sentry/nextjs";
 const securityHeaders = [
   // MIMEスニッフィング防止
   { key: "X-Content-Type-Options", value: "nosniff" },
+  // 常に HTTPS で接続させる（1年・サブドメインを含む）。
+  // 本番は Vercel / Netlify とも HTTPS 配信なので、ローカルの http には影響しない
+  // （ブラウザは http://localhost では HSTS を無視する）
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=31536000; includeSubDomains",
+  },
   // クリックジャッキング防止（iframe 埋め込みを全面禁止）
   { key: "X-Frame-Options", value: "DENY" },
   // 外部遷移時にURLのパス・クエリを漏らさない

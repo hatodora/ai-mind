@@ -44,6 +44,11 @@ export const MFA_RESEND_COOLDOWN_MS = 60 * 1000;
 export interface MfaClaims {
   mfaRequired?: unknown;
   mfa?: unknown;
+  /**
+   * その端末で最後にサインインした時刻（秒）。Firebase が標準で載せる。
+   * mfa がこれより前なら、別のサインインで通った検証なので «通っていない» 扱い
+   */
+  auth_time?: unknown;
 }
 
 /** この利用者は2要素認証を有効にしているか */
@@ -66,6 +71,18 @@ export function hasFreshVerification(
   if (typeof at !== "number" || !Number.isFinite(at)) return false;
   // 未来の時刻は壊れた値。通してしまうと期限が効かなくなる
   if (at > nowMs) return false;
+  // mfa はユーザー単位で、サインインのたびには消えない。
+  // このサインインより前の検証を通すと、パスワードを盗んだ別人が
+  // 30日以内ならコード無しで入れてしまう（firestore.rules・Functions も同じ判定）。
+  // auth_time が無いトークンは、判定材料が無いので束縛しない
+  const authTime = claims.auth_time;
+  if (
+    typeof authTime === "number" &&
+    Number.isFinite(authTime) &&
+    at < authTime * 1000
+  ) {
+    return false;
+  }
   return nowMs - at < sessionMs;
 }
 
