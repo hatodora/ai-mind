@@ -6,6 +6,7 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { ThemeSync } from "@/components/ThemeSync";
 import { TwoFactorGate } from "@/components/TwoFactorGate";
+import { SITE_URL } from "@/lib/site";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -25,10 +26,24 @@ const satoshi = localFont({
   ],
 });
 
+const SITE_TITLE = "思索 / Mindmap — AIマインドマップ";
+const SITE_DESCRIPTION =
+  "人間の脳で、考えよう。行き詰まったらAIと対話して想像を膨らませよう。";
+
 export const metadata: Metadata = {
-  title: "思索 / Mindmap — AIマインドマップ",
-  description:
-    "人間の脳で、考えよう。行き詰まったらAIと対話して想像を膨らませよう。",
+  // OGP 画像などの相対 URL を絶対 URL にする基準
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "ja_JP",
+    siteName: "思索 / Mindmap",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image" },
   icons: {
     icon: "/favicon.ico?v=2",
   },

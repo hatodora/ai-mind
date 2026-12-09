@@ -89,6 +89,7 @@ Netlify に登録する（Site configuration → Environment variables）。
 | `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` | 利用状況の計測（REL-10） | 計測しない |
 | `NEXT_PUBLIC_SENTRY_DSN` | エラー収集（REL-09） | Sentry 無効 |
 | `SENTRY_ORG` / `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN` | ソースマップ送信 | 送信しないだけでビルドは通る |
+| `NEXT_PUBLIC_SITE_URL` | sitemap・robots・OGP の絶対 URL。**独自ドメインを導入したときに設定する**（末尾 `/` は不要・付いても無視される） | `https://human-with-ai-mindmap.netlify.app` |
 
 ### 本番に入れてはいけないもの
 
