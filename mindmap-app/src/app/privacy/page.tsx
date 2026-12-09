@@ -68,6 +68,12 @@ export default function PrivacyPage() {
                 本サービスの提供に必要な範囲で保存します。
               </li>
               <li>
+                <strong>通報・お問い合わせの内容</strong>:
+                通報の理由と詳細、お問い合わせの内容・メールアドレス、送信者のアカウント
+                ID。運営が確認・対応するために保存します（詳細は「6.
+                通報とお問い合わせの扱い」）。
+              </li>
+              <li>
                 <strong>アクセスログ等の技術情報</strong>: IP
                 アドレス、ブラウザ情報、アクセス日時等。不正利用の防止・統計処理・サービス品質の改善のため。
               </li>
@@ -108,17 +114,61 @@ export default function PrivacyPage() {
             <ul className="mt-2 list-inside list-disc space-y-1.5 pl-2">
               <li>Google (Firebase Authentication / Firestore / Cloud Functions)</li>
               <li>
-                Google Analytics（利用状況の把握。詳細は「8. 利用状況の計測」）
+                Google Analytics（利用状況の把握。詳細は「10. 利用状況の計測」）
               </li>
               <li>Netlify（ホスティング）</li>
               <li>Groq（AI 推論）</li>
               <li>
-                Sentry（エラー収集。詳細は「9. エラー情報の収集」）
+                Resend（メール送信。2
+                要素認証の確認コードを送るため、送信先のメールアドレスと確認コードを処理します。運営への通知メール（お問い合わせ・通報の冒頭部分）の送信にも使います）
+              </li>
+              <li>
+                Sentry（エラー収集。詳細は「11. エラー情報の収集」）
               </li>
             </ul>
           </Section>
 
-          <Section title="5. データ保持と削除">
+          <Section title="5. 外国にある第三者への提供">
+            <p>
+              上記の外部サービス（Google、Groq、Netlify、Sentry、Resend）は、米国を含む日本国外のサーバーで情報を処理することがあります。たとえば、データベース（Firestore）の保存先は日本（東京）のリージョンですが、認証・利用状況の計測・AI
+              推論・エラー収集・メール送信などの処理は、日本国外で行われることがあります。
+            </p>
+            <p className="mt-2">
+              各国・各事業者の個人情報の保護に関する制度や、事業者が講じている措置については、各事業者のプライバシーポリシー等をご確認ください。
+            </p>
+            <p className="mt-2">
+              利用者は、本サービスを利用することにより、情報が上記のとおり日本国外のサーバーで処理されることに同意したものとします。同意されない場合は、本サービスをご利用いただけません。
+            </p>
+          </Section>
+
+          <Section title="6. 通報とお問い合わせの扱い">
+            <ul className="list-inside list-disc space-y-1.5 pl-2">
+              <li>
+                <strong>通報</strong>:
+                コミュニティの投稿・コメントを通報すると、通報の理由、任意の詳細、通報者のアカウント
+                ID、対象の投稿・コメントの ID、日時を保存します。
+              </li>
+              <li>
+                <strong>お問い合わせ</strong>:
+                お問い合わせの種類、内容、入力されたメールアドレス、送信者のアカウント
+                ID、日時を保存します。
+              </li>
+              <li>
+                これらを閲覧できるのは、運営の管理者のみです。
+              </li>
+              <li>
+                新しい通報・お問い合わせに気づけるよう、
+                <strong className="mx-0.5">内容の冒頭部分（最大 100 文字）</strong>
+                と種類・理由を、運営の管理者のメールアドレスへ通知します。
+                送信者のメールアドレスと通報者のアカウント ID は通知に含めません。
+              </li>
+              <li>
+                お問い合わせの記録は、アカウントを削除するとあわせて削除されます。通報の記録は、不正利用への対応の記録として、アカウントを削除したあとも運営が保管することがあります。
+              </li>
+            </ul>
+          </Section>
+
+          <Section title="7. データ保持と削除">
             <ul className="list-inside list-disc space-y-1.5 pl-2">
               <li>
                 未ログイン（匿名）で作成されたマインドマップは、作成から
@@ -141,7 +191,7 @@ export default function PrivacyPage() {
             </ul>
           </Section>
 
-          <Section title="6. 未成年の利用について">
+          <Section title="8. 未成年の利用について">
             <ul className="list-inside list-disc space-y-1.5 pl-2">
               <li>本サービスは {MIN_SERVICE_AGE} 歳以上を対象としています。</li>
               <li>
@@ -153,7 +203,7 @@ export default function PrivacyPage() {
             </ul>
           </Section>
 
-          <Section title="7. Cookie 等の利用">
+          <Section title="9. Cookie 等の利用">
             <p>
               本サービスは、認証セッションの維持および利便性向上のため、Cookie
               および類似技術を利用します。また、次項の利用状況の計測にも Cookie
@@ -162,7 +212,7 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
-          <Section title="8. 利用状況の計測">
+          <Section title="10. 利用状況の計測">
             <p>
               本サービスは、機能の改善のために Google Analytics
               を用いて利用状況を計測します。計測するのは「マップを作成した」「AI
@@ -180,7 +230,7 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
-          <Section title="9. エラー情報の収集">
+          <Section title="11. エラー情報の収集">
             <p>
               不具合の検知と修正のため、本サービスで発生したエラーの内容（エラーメッセージ、発生箇所、ブラウザの種類、発生時刻、ログイン中の場合は利用者
               ID）を Sentry に送信します。
@@ -194,7 +244,7 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
-          <Section title="10. 安全管理措置">
+          <Section title="12. 安全管理措置">
             <p>
               当方は、個人情報の漏えい・滅失または毀損の防止その他個人情報の安全管理のために必要かつ適切な措置を講じます。認証情報の管理には
               Firebase Authentication を、データ本体は Firestore
@@ -202,7 +252,7 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
-          <Section title="11. 開示・訂正・削除等の請求">
+          <Section title="13. 開示・訂正・削除等の請求">
             <p>
               利用者は、当方が保有する自己の個人情報について、開示・訂正・追加・削除・利用停止を請求できます。
               <Link
@@ -213,15 +263,18 @@ export default function PrivacyPage() {
               </Link>
               よりご連絡ください。
             </p>
+            <p className="mt-2">
+              個人情報の開示等の請求があった場合は、遅滞なく運営者名を含めて回答します。
+            </p>
           </Section>
 
-          <Section title="12. 本ポリシーの変更">
+          <Section title="14. 本ポリシーの変更">
             <p>
               当方は必要に応じて本ポリシーを変更することがあります。変更後の本ポリシーは、本サイトに掲示された時点から効力を生じます。実質的な変更については、次回ログイン時に再合意を求めることがあります。
             </p>
           </Section>
 
-          <Section title="13. お問い合わせ窓口">
+          <Section title="15. お問い合わせ窓口">
             <p>
               本ポリシーに関するお問い合わせは、
               <Link

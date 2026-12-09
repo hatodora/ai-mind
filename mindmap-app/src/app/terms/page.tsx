@@ -93,7 +93,27 @@ export default function TermsPage() {
             </ul>
           </Section>
 
-          <Section title="4. AI 機能について">
+          <Section title="4. 投稿の通報と対応">
+            <ul className="list-inside list-disc space-y-1.5 pl-2">
+              <li>
+                利用者は、コミュニティの投稿・コメントが本規約に反すると考えるときは、各投稿・コメントの「通報」から当方に知らせることができます。
+              </li>
+              <li>
+                当方は、通報を受けた場合、または自ら発見した場合に、内容を確認します。本規約または法令に違反する、もしくは他の利用者に不利益を与えるおそれがあると判断した投稿・コメントは、事前の通知なく削除することがあります。
+              </li>
+              <li>
+                違反を繰り返す利用者のアカウントは、事前の通知なく停止または削除することがあります。
+              </li>
+              <li>
+                通報は当方が判断するための情報です。通報があったことをもって、削除その他の対応を行うことを約束するものではありません。
+              </li>
+              <li>
+                事実に反する通報や、嫌がらせを目的とした繰り返しの通報はお控えください。
+              </li>
+            </ul>
+          </Section>
+
+          <Section title="5. AI 機能について">
             <ul className="list-inside list-disc space-y-1.5 pl-2">
               <li>
                 本サービスは Groq
@@ -117,7 +137,7 @@ export default function TermsPage() {
             </ul>
           </Section>
 
-          <Section title="5. コンテンツの取り扱い">
+          <Section title="6. コンテンツの取り扱い">
             <ul className="list-inside list-disc space-y-1.5 pl-2">
               <li>
                 利用者がマインドマップやコミュニティに投稿したコンテンツの著作権は利用者に帰属します。
@@ -131,7 +151,7 @@ export default function TermsPage() {
             </ul>
           </Section>
 
-          <Section title="6. アカウントの削除・データの保持">
+          <Section title="7. アカウントの削除・データの保持">
             <ul className="list-inside list-disc space-y-1.5 pl-2">
               <li>
                 利用者は設定画面よりいつでもアカウントを削除できます。削除すると、プロフィール・マインドマップ・投稿・コメント・ブックマークはすべて完全に削除され、復元できません。
@@ -147,13 +167,13 @@ export default function TermsPage() {
             </ul>
           </Section>
 
-          <Section title="7. サービスの変更・中断">
+          <Section title="8. サービスの変更・中断">
             <p>
               当方は、事前の通知なく本サービスの全部または一部を変更・中断・終了することがあります。これによって利用者に損害が生じた場合でも、当方は責任を負わないものとします。
             </p>
           </Section>
 
-          <Section title="8. 免責事項">
+          <Section title="9. 免責事項">
             <ul className="list-inside list-disc space-y-1.5 pl-2">
               <li>
                 当方は、本サービスが常に安全・正確・中断なく提供されることを保証しません。
@@ -164,19 +184,19 @@ export default function TermsPage() {
             </ul>
           </Section>
 
-          <Section title="9. 規約の変更">
+          <Section title="10. 規約の変更">
             <p>
               当方は、必要に応じて本規約を変更することがあります。実質的な変更を行う場合は、本サービス内でお知らせし、次回ログイン時に再合意を求めることがあります。変更後も本サービスを継続して利用した場合、変更後の規約に同意したものとみなします。
             </p>
           </Section>
 
-          <Section title="10. 準拠法と管轄">
+          <Section title="11. 準拠法と管轄">
             <p>
               本規約は日本法に準拠し、本サービスに関する紛争は当方の所在地を管轄する裁判所を第一審の専属的合意管轄とします。
             </p>
           </Section>
 
-          <Section title="11. お問い合わせ">
+          <Section title="12. お問い合わせ">
             <p>
               本規約に関するお問い合わせは、
               <Link

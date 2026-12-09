@@ -12,11 +12,14 @@
  *                  エラー情報の収集（Sentry）をプライバシーポリシーに追記。
  *                  外部委託先も実態に合わせて更新（Netlify を追加）。
  *                  データの取り扱いが変わるため再合意を求める。
+ *  v3 (2026-12-09) 海外のサーバーでの処理（外国にある第三者への提供）、Resend
+ *                  （メール送信）、通報・お問い合わせの扱いをポリシーに追記。
+ *                  規約に投稿の通報と対応を追記。再合意を求める。
  */
-export const TERMS_VERSION = 2;
+export const TERMS_VERSION = 3;
 
 /** 表示に使う最終改定日（`YYYY年M月D日`） */
-export const TERMS_EFFECTIVE_DATE = "2026年7月28日";
+export const TERMS_EFFECTIVE_DATE = "2026年12月9日";
 
 /** 運営者名（利用規約・プライバシーポリシー冒頭に表示） */
 export const OPERATOR_NAME = "思索 / Mindmap 運営";
