@@ -11,6 +11,7 @@ import type { MailMessage } from "../functions/src/mail";
 import {
   inquiryNotifyMail,
   notifyInquiry,
+  notifyDailyLimit,
   notifyReport,
   reportNotifyMail,
 } from "../functions/src/notify";
@@ -21,6 +22,7 @@ const SITE = "https://site.example.com";
 beforeEach(() => {
   vi.stubEnv("ADMIN_NOTIFY_EMAIL", undefined);
   vi.stubEnv("SITE_URL", undefined);
+  vi.stubEnv("ADMIN_NOTIFY_DAILY_LIMIT", undefined);
 });
 
 describe("inquiryNotifyMail", () => {
@@ -192,7 +194,9 @@ describe("notifyReport", () => {
     const m = send.mock.calls[0][0];
     expect(m.text).toContain(`${SITE}/community/p1`);
     expect(m.text).not.toContain("reporterUid");
-    expect(m.html).not.toContain(">u1<");
+    // 通報 ID（= 通報者UID__投稿ID__…）経由でも、通報者の UID は載せない
+    expect(m.text).not.toContain("u1");
+    expect(m.html).not.toContain("u1");
   });
 
   it("サイト URL は環境変数 SITE_URL、未設定なら本番の URL", async () => {
@@ -218,5 +222,62 @@ describe("notifyReport", () => {
     const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await expect(notifyReport(undefined, send, ADMIN, SITE)).resolves.toBeUndefined();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+// 通知メールの 1 日の上限。2 要素認証の確認コードと同じ Resend アカウントを使うので、
+// 問い合わせ・通報を大量に作られても送信枠を食い尽くされないようにする
+describe("通知メールの 1 日の上限", () => {
+  const inquiry = { id: "i1", category: "bug", message: "本文" };
+  const report = { id: "u1__p1__post", targetType: "post", postId: "p1", reason: "spam" };
+  const mockSend = () => vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
+
+  it("枠が確保できたときだけ送る（問い合わせ・通報とも）", async () => {
+    const send = mockSend();
+    await notifyInquiry(inquiry, send, ADMIN, async () => true);
+    await notifyReport(report, send, ADMIN, SITE, async () => true);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("枠が無ければ送らず、例外にもしない", async () => {
+    const send = mockSend();
+    await expect(
+      notifyInquiry(inquiry, send, ADMIN, async () => false),
+    ).resolves.toBeUndefined();
+    await expect(
+      notifyReport(report, send, ADMIN, SITE, async () => false),
+    ).resolves.toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("枠の確保に失敗しても、送らず例外にもしない", async () => {
+    const send = mockSend();
+    const boom = async () => {
+      throw new Error("firestore down");
+    };
+    await expect(notifyInquiry(inquiry, send, ADMIN, boom)).resolves.toBeUndefined();
+    await expect(notifyReport(report, send, ADMIN, SITE, boom)).resolves.toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("通知先が未設定なら、枠も消費しない", async () => {
+    const reserve = vi.fn(async () => true);
+    await notifyInquiry(inquiry, mockSend(), undefined, reserve);
+    expect(reserve).not.toHaveBeenCalled();
+  });
+});
+
+describe("notifyDailyLimit", () => {
+  it("既定は 30、環境変数 ADMIN_NOTIFY_DAILY_LIMIT で変えられる", () => {
+    expect(notifyDailyLimit()).toBe(30);
+    vi.stubEnv("ADMIN_NOTIFY_DAILY_LIMIT", "5");
+    expect(notifyDailyLimit()).toBe(5);
+  });
+
+  it("不正な値（0・負数・数字でない）は既定に落ちる", () => {
+    for (const v of ["0", "-3", "abc", "1.5", ""]) {
+      vi.stubEnv("ADMIN_NOTIFY_DAILY_LIMIT", v);
+      expect(notifyDailyLimit()).toBe(30);
+    }
   });
 });

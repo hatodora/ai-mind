@@ -23,7 +23,12 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import Groq from "groq-sdk";
 import { reportError, reportEvent } from "./observability";
-import { notifyInquiry, notifyReport } from "./notify";
+import {
+  notifyDailyLimit,
+  notifyInquiry,
+  notifyReport,
+  reserveNotifySlot,
+} from "./notify";
 import {
   handleSetTwoFactorEnabled,
   handleStartTwoFactor,
@@ -943,12 +948,26 @@ export const setTwoFactorEnabled = onCall(
 // 通知先は環境変数 ADMIN_NOTIFY_EMAIL。未設定なら警告ログだけで何も送らない。
 // notify.ts は失敗しても例外にしない（例外で終わるとトリガーが再試行され、通知が重複するため）。
 
+// 2 要素認証の確認コードと同じ Resend アカウントを使うため、通知は 1 日の上限つき
+// （ADMIN_NOTIFY_DAILY_LIMIT、既定 30 通）。問い合わせ・通報を大量に作られても、
+// ログインに要る確認コードの送信枠を食い尽くされない。
+const reserveNotify = () =>
+  reserveNotifySlot(db, Date.now(), notifyDailyLimit());
+
 export const onInquiryCreated = onDocumentCreated(
   { document: "inquiries/{id}", region: REGION, secrets: [RESEND_API_KEY] },
-  (event) => notifyInquiry(event.data?.data()),
+  (event) =>
+    notifyInquiry(event.data?.data(), undefined, undefined, reserveNotify),
 );
 
 export const onReportCreated = onDocumentCreated(
   { document: "reports/{id}", region: REGION, secrets: [RESEND_API_KEY] },
-  (event) => notifyReport(event.data?.data()),
+  (event) =>
+    notifyReport(
+      event.data?.data(),
+      undefined,
+      undefined,
+      undefined,
+      reserveNotify,
+    ),
 );

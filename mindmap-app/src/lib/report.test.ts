@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Firestore との境界だけ差し替える（実際の書き込みはルールのテストで担保している）
 const setDocMock = vi.fn();
+const getDocMock = vi.fn();
 vi.mock("firebase/firestore", () => ({
   doc: (_db: unknown, ...path: string[]) => ({ path: path.join("/") }),
   setDoc: (ref: unknown, data: unknown) => setDocMock(ref, data),
+  getDoc: (ref: unknown) => getDocMock(ref),
 }));
 vi.mock("./firebase", () => ({ firebaseDb: () => ({}) }));
 
@@ -96,6 +98,7 @@ describe("submitReport", () => {
   beforeEach(() => {
     // 戻り値を返さない（mock を返すと vitest が後始末として呼び出してしまう）
     setDocMock.mockReset();
+    getDocMock.mockReset();
   });
 
   it("書き込めたら sent を返し、reports/{id} に保存する", async () => {
@@ -104,9 +107,28 @@ describe("submitReport", () => {
     expect(setDocMock).toHaveBeenCalledWith({ path: "reports/u1__p1__post" }, report);
   });
 
-  it("permission-denied（= すでに通報済み）は duplicate として扱う", async () => {
+  it("拒否され、かつ自分の通報がすでにあるなら duplicate を返す", async () => {
     setDocMock.mockRejectedValue(new FirebaseError("permission-denied", "x"));
+    getDocMock.mockResolvedValue({ exists: () => true });
     await expect(submitReport(report)).resolves.toBe("duplicate");
+    expect(getDocMock).toHaveBeenCalledWith({ path: "reports/u1__p1__post" });
+  });
+
+  it("拒否されたが通報が無いなら、通報済みと言わずエラーにする（ルール未反映・検証切れなど）", async () => {
+    setDocMock.mockRejectedValue(new FirebaseError("permission-denied", "x"));
+    getDocMock.mockResolvedValue({ exists: () => false });
+    await expect(submitReport(report)).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+  });
+
+  it("確認の読み取りまで失敗したら、元のエラーを投げる", async () => {
+    setDocMock.mockRejectedValue(new FirebaseError("permission-denied", "x"));
+    getDocMock.mockRejectedValue(new FirebaseError("permission-denied", "y"));
+    await expect(submitReport(report)).rejects.toMatchObject({
+      code: "permission-denied",
+      message: "x",
+    });
   });
 
   it("それ以外のエラーはそのまま投げる（通報済みと誤表示しない）", async () => {
@@ -114,5 +136,6 @@ describe("submitReport", () => {
     await expect(submitReport(report)).rejects.toMatchObject({
       code: "unavailable",
     });
+    expect(getDocMock).not.toHaveBeenCalled();
   });
 });

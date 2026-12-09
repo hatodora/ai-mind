@@ -9,6 +9,7 @@ import {
 export const metadata: Metadata = {
   title: "利用規約 — 思索 / Mindmap",
   description: "思索 / Mindmap（AIマインドマップ）の利用規約。",
+  alternates: { canonical: "/terms" },
 };
 
 /**

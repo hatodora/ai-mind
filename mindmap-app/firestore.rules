@@ -411,7 +411,7 @@ service cloud.firestore {
     // 作成はメール確認済みのユーザーのみ（年齢制限は付けない。閲覧は全年齢なので通報も全年齢）。
     // ドキュメント ID を `${uid}__${postId}__${post|commentId}` に固定することで、
     // 同じ人が同じ対象を何度も通報できない（2 回目は「上書き＝update」になり管理者以外は拒否される）。
-    // 閲覧・更新・削除は管理者専用（運用は Firebase コンソール）。
+    // 一覧・更新・削除は管理者専用（運用は Firebase コンソール）。
     match /reports/{id} {
       function validReport() {
         let d = request.resource.data;
@@ -437,7 +437,13 @@ service cloud.firestore {
           && d.status == 'new'
           && d.createdAt is number;
       }
-      allow get, list, update, delete: if isAdmin();
+      // 通報者は「自分の通報だけ」get できる。ID の先頭が自分の uid（`uid__postId__…`）の
+      // ドキュメントに限るので、まだ存在しない対象も「無い」と取得できる。
+      // 再通報による拒否と、それ以外の拒否（ルール未反映・検証切れ等）を
+      // クライアントが見分けるために使う。一覧（list）は管理者のみ。
+      allow get: if isAdmin()
+        || (isSignedIn() && id.split('__')[0] == request.auth.uid);
+      allow list, update, delete: if isAdmin();
       allow create: if isVerified() && validReport();
     }
 

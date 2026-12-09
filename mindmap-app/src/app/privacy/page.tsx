@@ -9,6 +9,7 @@ import {
 export const metadata: Metadata = {
   title: "プライバシーポリシー — 思索 / Mindmap",
   description: "思索 / Mindmap における個人情報の取り扱い。",
+  alternates: { canonical: "/privacy" },
 };
 
 /** プライバシーポリシー（REL-03）。運営体制・法令改正時は文言を見直す */
@@ -154,7 +155,7 @@ export default function PrivacyPage() {
                 ID、日時を保存します。
               </li>
               <li>
-                これらを閲覧できるのは、運営の管理者のみです。
+                これらを閲覧できるのは、運営の管理者のみです（通報は、通報した本人が自分の分の有無を確認することもできます）。
               </li>
               <li>
                 新しい通報・お問い合わせに気づけるよう、

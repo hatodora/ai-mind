@@ -1,9 +1,10 @@
 import { FirebaseError } from "firebase/app";
-import { doc, setDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, type DocumentReference } from "firebase/firestore";
 import { firebaseDb } from "./firebase";
 
 /**
- * コミュニティの通報。reports/{id} に保存され、閲覧は管理者のみ。
+ * コミュニティの通報。reports/{id} に保存され、一覧・閲覧は管理者のみ
+ * （通報者は自分の通報の有無だけ get できる）。
  * ドキュメント ID を「通報者×対象」で固定してあるので、同じ対象への再通報は
  * Firestore のルール側で（上書き＝update として）拒否される。
  */
@@ -82,19 +83,36 @@ export function buildReport(
   };
 }
 
+/** 自分の通報がすでにあるか。読めない・失敗した場合は「無い」として扱う */
+async function alreadyReported(ref: DocumentReference): Promise<boolean> {
+  try {
+    return (await getDoc(ref)).exists();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 通報を保存する。
- * "duplicate": すでに同じ対象を通報済み（ルールが 2 回目の書き込みを拒否した）。
- * それ以外の失敗（オフライン等）は投げ直す。通報済みと誤表示しないため。
+ * "duplicate": すでに同じ対象を通報済み。ルールは 2 回目の書き込みを
+ * permission-denied で拒否するが、それだけでは「再通報」と「ルール未反映・
+ * 2 要素認証の期限切れ・App Check の拒否」を区別できない。
+ * 拒否されたときは自分の通報の存在を確かめ、本当にあるときだけ duplicate にする。
+ * それ以外の失敗は投げ直す（通報できていないのに「通報済み」と表示しないため）。
  */
 export async function submitReport(
   report: Report,
 ): Promise<"sent" | "duplicate"> {
+  const ref = doc(firebaseDb(), "reports", report.id);
   try {
-    await setDoc(doc(firebaseDb(), "reports", report.id), report);
+    await setDoc(ref, report);
     return "sent";
   } catch (e) {
-    if (e instanceof FirebaseError && e.code === "permission-denied") {
+    if (
+      e instanceof FirebaseError &&
+      e.code === "permission-denied" &&
+      (await alreadyReported(ref))
+    ) {
       return "duplicate";
     }
     throw e;

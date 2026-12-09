@@ -34,6 +34,7 @@
     "node_modules",
     "functions",
     "firestore-tests/two-factor-functions.test.ts",
-    "firestore-tests/functions-notify.test.ts"
+    "firestore-tests/functions-notify.test.ts",
+    "firestore-tests/functions-notify-quota.test.ts"
   ]
 }

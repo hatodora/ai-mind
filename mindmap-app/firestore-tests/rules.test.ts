@@ -648,12 +648,29 @@ describe("reports/{id}", () => {
     await assertFails(db.doc(`reports/${r.id}`).set(r));
   });
 
-  it("一般ユーザーは自分の通報も読めず、更新・削除もできない", async () => {
+  it("通報者は自分の通報だけ get できる（再通報かどうかの確認用）。存在しなくても取得できる", async () => {
     const r = postReport("u1", "p1");
     await seedReport(r);
     const db = verifiedCtx("u1").firestore();
+    await assertSucceeds(db.doc(`reports/${r.id}`).get());
+    // まだ通報していない対象は「無い」と分かる（権限エラーにならない）
+    await assertSucceeds(db.doc("reports/u1__p2__post").get());
+  });
+
+  it("他人の通報は get できず、一覧もできない", async () => {
+    const r = postReport("u1", "p1");
+    await seedReport(r);
+    const db = verifiedCtx("u2").firestore();
     await assertFails(db.doc(`reports/${r.id}`).get());
     await assertFails(db.collection("reports").get());
+    const mine = verifiedCtx("u1").firestore();
+    await assertFails(mine.collection("reports").get());
+  });
+
+  it("一般ユーザーは自分の通報でも、更新・削除はできない", async () => {
+    const r = postReport("u1", "p1");
+    await seedReport(r);
+    const db = verifiedCtx("u1").firestore();
     await assertFails(db.doc(`reports/${r.id}`).update({ status: "resolved" }));
     await assertFails(db.doc(`reports/${r.id}`).delete());
   });

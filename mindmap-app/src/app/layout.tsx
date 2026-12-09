@@ -35,7 +35,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
-  alternates: { canonical: "/" },
+  // canonical はここ（ルート）では指定しない。Next のメタデータは子ページへ
+  // そのまま継承されるので、ここで "/" を指定すると /terms なども
+  // 「ホームの複製」と申告してしまう。必要なページが個別に指定する。
   openGraph: {
     type: "website",
     locale: "ja_JP",

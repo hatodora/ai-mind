@@ -28,6 +28,24 @@ test("未ログインのホームに価値の説明が表示される", async ({
   }
 });
 
+test("規約とポリシーは自分自身を canonical にし、他のページはホームを名乗らない", async ({
+  page,
+}) => {
+  for (const path of ["/terms", "/privacy"]) {
+    await page.goto(path);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      new RegExp(`${path}$`),
+    );
+  }
+  // お問い合わせはホームの複製ではない。canonical を付けないなら、ホームを指してはいけない
+  await page.goto("/contact");
+  const hrefs = await page
+    .locator('link[rel="canonical"]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""));
+  for (const href of hrefs) expect(new URL(href).pathname).not.toBe("/");
+});
+
 test("テーマを入力してマップを作成すると、ルートノードが表示される", async ({
   page,
 }) => {
