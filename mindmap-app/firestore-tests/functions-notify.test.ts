@@ -128,13 +128,13 @@ describe("notifyInquiry", () => {
   };
 
   it("通知先が未設定なら送らず、例外も出さない", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await expect(notifyInquiry(data, send, undefined)).resolves.toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });
 
   it("通知先があれば 1 通送る。送信者のメールアドレスは載せない", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await notifyInquiry(data, send, ADMIN);
     expect(send).toHaveBeenCalledTimes(1);
     const m = send.mock.calls[0][0];
@@ -145,13 +145,13 @@ describe("notifyInquiry", () => {
 
   it("環境変数 ADMIN_NOTIFY_EMAIL を既定の通知先として使う", async () => {
     vi.stubEnv("ADMIN_NOTIFY_EMAIL", ADMIN);
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await notifyInquiry(data, send);
     expect(send.mock.calls[0][0].to).toBe(ADMIN);
   });
 
   it("送信が失敗しても例外にしない（再試行の連鎖を起こさない）", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {
       throw new Error("resend down");
     });
     await expect(notifyInquiry(data, send, ADMIN)).resolves.toBeUndefined();
@@ -159,13 +159,13 @@ describe("notifyInquiry", () => {
   });
 
   it("データが無くても例外にしない", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await expect(notifyInquiry(undefined, send, ADMIN)).resolves.toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });
 
   it("フィールドが欠けていても例外にしない", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await expect(notifyInquiry({}, send, ADMIN)).resolves.toBeUndefined();
   });
 });
@@ -180,13 +180,13 @@ describe("notifyReport", () => {
   };
 
   it("通知先が未設定なら送らず、例外も出さない", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await expect(notifyReport(data, send, undefined, SITE)).resolves.toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });
 
   it("投稿ページへのリンク付きで 1 通送る。通報者の UID は載せない", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await notifyReport(data, send, ADMIN, SITE);
     expect(send).toHaveBeenCalledTimes(1);
     const m = send.mock.calls[0][0];
@@ -196,7 +196,7 @@ describe("notifyReport", () => {
   });
 
   it("サイト URL は環境変数 SITE_URL、未設定なら本番の URL", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await notifyReport(data, send, ADMIN);
     expect(send.mock.calls[0][0].text).toContain(
       "https://human-with-ai-mindmap.netlify.app/community/p1",
@@ -208,14 +208,14 @@ describe("notifyReport", () => {
   });
 
   it("送信が失敗しても例外にしない", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {
       throw new Error("resend down");
     });
     await expect(notifyReport(data, send, ADMIN, SITE)).resolves.toBeUndefined();
   });
 
   it("データが無くても例外にしない", async () => {
-    const send = vi.fn(async (_m: MailMessage) => {});
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
     await expect(notifyReport(undefined, send, ADMIN, SITE)).resolves.toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });

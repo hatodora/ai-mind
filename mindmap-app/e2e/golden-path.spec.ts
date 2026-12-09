@@ -17,6 +17,17 @@ test("ホーム画面が表示される", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("未ログインのホームに価値の説明が表示される", async ({ page }) => {
+  await page.goto("/");
+  for (const name of [
+    "まず、自分で考える",
+    "行き詰まったら、AI と対話",
+    "ひとりでも、みんなとも",
+  ]) {
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+});
+
 test("テーマを入力してマップを作成すると、ルートノードが表示される", async ({
   page,
 }) => {

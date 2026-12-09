@@ -24,6 +24,25 @@ function relativeTime(ts: number): string {
 }
 
 /**
+ * 初めて来た人（未ログイン）に見せる、このアプリの価値の説明。
+ * 実際の挙動に即した内容にしてある（ノード 5 個で AI が使える、投稿は 15 歳以上など）。
+ */
+const VALUE_POINTS = [
+  {
+    title: "まず、自分で考える",
+    body: "ノードを 5 個つくると、AI に相談できるようになります。",
+  },
+  {
+    title: "行き詰まったら、AI と対話",
+    body: "アイデアの提案、言葉の解説、マップ全体のレビューを、必要なときだけ。",
+  },
+  {
+    title: "ひとりでも、みんなとも",
+    body: "マップはまずこの端末に保存。ログインするとクラウドに保存でき、コミュニティで共有できます（投稿は 15 歳以上）。",
+  },
+] as const;
+
+/**
  * 思考のバランスリング（UP-03）。
  * これまでの全ノードのうち、自分の言葉 vs AI提案の割合をドーナツで示す。
  */
@@ -231,8 +250,10 @@ export default function HomePage() {
     <div className="flex min-h-screen flex-col bg-page">
       {/* チュートリアル（TUT-02）。初回だけ自動で始まる */}
       <TutorialBar autoStart />
-      {/* 左下のキャラクターに隠れないよう、下側は広めに空けておく */}
-      <main className="flex-1 px-5 py-12 pb-36 sm:py-20">
+      {/* 左下のキャラクターに隠れないよう、下側は広めに空けておく。
+          上下を py-* でまとめて指定すると、sm 以上で pb-36 が打ち消されて
+          フッターのリンクがキャラクターの下に入ってしまう。pt / pb を分けて書くこと */}
+      <main className="flex-1 px-5 pb-36 pt-12 sm:pt-20">
       <div className="mx-auto max-w-xl">
         {/* ロゴ ＋ アカウント */}
         <div className="anim-float-up mb-12 flex items-center justify-between gap-3">
@@ -332,6 +353,32 @@ export default function HomePage() {
               : "使い方をチュートリアルで学ぶ →"}
           </button>
         </div>
+
+        {/* 価値の説明。ログイン済みの人には毎回出さない。
+            認証の確定前も出さない（ログイン済みの人に一瞬だけ見えてしまうため） */}
+        {!initializing && !loggedIn && (
+          <section
+            aria-label="このアプリでできること"
+            className="anim-float-up mt-12"
+            style={{ animationDelay: "0.09s" }}
+          >
+            <ul className="grid gap-3 sm:grid-cols-3">
+              {VALUE_POINTS.map((p, i) => (
+                <li key={p.title} className="card-soft p-5">
+                  <span className="font-display text-[11px] tracking-widest text-accent-soft">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <h2 className="mt-2 font-display text-[15px] font-bold leading-snug">
+                    {p.title}
+                  </h2>
+                  <p className="mt-2 text-[12px] leading-[1.9] text-muted">
+                    {p.body}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* 匿名マップの移行案内（INFRA-01c） */}
         {loggedIn && localCount > 0 && (
