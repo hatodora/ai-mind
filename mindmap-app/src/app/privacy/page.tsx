@@ -110,8 +110,7 @@ export default function PrivacyPage() {
               <li>
                 Google Analytics（利用状況の把握。詳細は「8. 利用状況の計測」）
               </li>
-              <li>Vercel（ホスティング）</li>
-              <li>Netlify（ホスティングの予備系）</li>
+              <li>Netlify（ホスティング）</li>
               <li>Groq（AI 推論）</li>
               <li>
                 Sentry（エラー収集。詳細は「9. エラー情報の収集」）

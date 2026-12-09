@@ -1,10 +1,10 @@
 # デプロイ・障害対応手順書（REL-11）
 
-> **本番は Vercel、Netlify は予備系**（2026-07-28 決定）。
-> Firebase（Auth / Firestore / Functions）は両者で共通。
+> **本番は Netlify に一本化**（2026-12-09 決定。それ以前は「本番 Vercel・予備 Netlify」の方針だった）。
+> Firebase（Auth / Firestore / Functions）は Netlify から利用する。
 > セキュリティ設定の有効化手順は [SECURITY_PRODUCTION.md](SECURITY_PRODUCTION.md) を参照。
 
-**最終更新**: 2026-07-28
+**最終更新**: 2026-12-09
 
 ---
 
@@ -12,14 +12,13 @@
 
 ```
 GitHub (main)
-   ├─→ Vercel   … 本番（Root Directory = mindmap-app）
-   └─→ Netlify  … 予備（netlify.toml の base = mindmap-app）
-            ↓ 両方が同じ Firebase を見る
+   └─→ Netlify  … 本番（netlify.toml の base = mindmap-app）
+            ↓
    Firebase: Auth / Firestore / Cloud Functions(asia-northeast1)
 ```
 
 Next.js のアプリ本体はリポジトリ直下ではなく **`mindmap-app/`** にある。
-どちらのホストでもここを起点にする設定が要る（下記）。
+Netlify の `base` でここを起点にしている（`netlify.toml`）。
 
 > **アプリのソースは `mindmap-app/` だけに置く。**
 > 以前はリポジトリ直下にも `src/` `functions/` `firebase.json` `firestore.rules` の
@@ -30,26 +29,24 @@ Next.js のアプリ本体はリポジトリ直下ではなく **`mindmap-app/`*
 
 ---
 
-## 1. Vercel（本番）
+## 1. Netlify（本番）
 
 ### 1-1. 初回セットアップ
 
-1. https://vercel.com/new でこの GitHub リポジトリを Import
-2. **Root Directory に `mindmap-app` を指定する**（最重要）
-   - ここを設定しないとビルドが通らない。
-     Netlify の `base` に相当する設定で、`vercel.json` では指定できない
-3. Framework Preset は **Next.js**（自動検出されるはず）
-4. Build Command / Output Directory は既定のままでよい
-5. 環境変数を登録（下の「3. 環境変数」）
-6. Deploy
+リポジトリ直下の `netlify.toml` に `base = "mindmap-app"` と
+`@netlify/plugin-nextjs` を設定済みなので、GitHub リポジトリを接続すればそのままビルドが通る。
 
-`mindmap-app/vercel.json` では、サーバー関数の実行リージョンを
-**`hnd1`（東京）** に指定している。Cloud Functions（asia-northeast1）と
-Firestore に近づけて往復を短くするため。
+1. Netlify → Add new site → Import from Git で本リポジトリを選ぶ
+2. 環境変数を登録（下の「3. 環境変数」）。**値を変えたら再デプロイが要る**
+   （`NEXT_PUBLIC_*` はビルド時に埋め込まれるため）
+3. Deploy
+
+> 現在の本番: `https://human-with-ai-mindmap.netlify.app`
+> （Firebase の承認済みドメインにも登録済み）
 
 ### 1-2. カスタムドメイン
 
-1. Vercel → Settings → Domains でドメインを追加
+1. Netlify → Domain management でドメインを追加
 2. **追加したドメインを Firebase の承認済みドメインにも登録する**
    （Firebase コンソール → Authentication → Settings → 承認済みドメイン）
    - **これを忘れると本番でログインだけが失敗する**。最も踏みやすい罠
@@ -57,20 +54,22 @@ Firestore に近づけて往復を短くするため。
 
 ---
 
-## 2. Netlify（予備）
+## 2. Vercel（廃止）
 
-リポジトリ直下の `netlify.toml` に `base = "mindmap-app"` を設定済みなので、
-リポジトリを接続すればそのままビルドが通る。環境変数は Vercel と同じものを登録する。
+2026-12-09 に本番を Netlify へ一本化した。Vercel 側には Firebase 等の環境変数が
+入っておらず、アプリはログイン不可の匿名版としてしか動いていなかった。
 
-> 予備系として維持する目的は、Vercel 側の障害・アカウント停止時に
-> 切り替え先を確保しておくこと。常用しないので、
-> **本番ドメインは Vercel に向けたままにする**。
+- Vercel のプロジェクトは **Git 連携を切るか削除する**（push のたびに不要なデプロイが走る・失敗通知が出るのを防ぐ）。
+  操作は Vercel ダッシュボード（Settings → Git / Delete Project）で行う
+- `mindmap-app/vercel.json` は残してあるが、Vercel を使わないなら削除してよい
+- コード中の `VERCEL_ENV` / `VERCEL_GIT_COMMIT_SHA` の参照（`src/lib/observability.ts`）は
+  環境名の自動判別用で、Netlify でも動く。残して問題ない
 
 ---
 
 ## 3. 環境変数
 
-Vercel / Netlify の両方に、同じ値を登録する。
+Netlify に登録する（Site configuration → Environment variables）。
 テンプレートと各項目の意味は [mindmap-app/.env.local.example](mindmap-app/.env.local.example) を参照。
 
 ### 必須
@@ -94,7 +93,7 @@ Vercel / Netlify の両方に、同じ値を登録する。
 ### 本番に入れてはいけないもの
 
 - `NEXT_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN`（App Check の検証を素通りできる）
-- `GROQ_API_KEY`（Cloud Functions の Secret Manager 管理。Vercel には置かない）
+- `GROQ_API_KEY`（Cloud Functions の Secret Manager 管理。Netlify には置かない）
 - `AI_PUBLIC_FALLBACK=on`（未認証で AI を叩けるようになる。判断は SECURITY_PRODUCTION.md 参照）
 
 ### Cloud Functions 側
@@ -121,19 +120,19 @@ Vercel / Netlify の両方に、同じ値を登録する。
       ```
 - [ ] プライバシーポリシー・利用規約に影響する変更なら
       `src/lib/terms.ts` の `TERMS_VERSION` を上げたか
-- [ ] 新しい環境変数を足したなら、Vercel・Netlify の両方に登録したか
+- [ ] 新しい環境変数を足したなら、Netlify に登録して再デプロイしたか
 
 ---
 
 ## 5. ロールバック手順
 
-### 5-1. フロントエンド（Vercel）
+### 5-1. フロントエンド（Netlify）
 
-1. Vercel → Deployments で直前の正常なデプロイを開く
-2. **⋯ → Promote to Production**
+1. Netlify → Deploys で直前の正常なデプロイを開く
+2. **Publish deploy**（そのデプロイを本番に戻す）
 3. 数十秒で切り替わる。ビルドし直さないので速い
 
-Netlify の場合は Deploys → 対象デプロイ → **Publish deploy**。
+> 自動公開を止めたいとき（不具合のあるデプロイを固定しない）は **Lock publishing**。
 
 ### 5-2. Firestore セキュリティルール
 
@@ -153,7 +152,7 @@ cd mindmap-app && firebase deploy --only firestore:rules
 
 ### 5-3. Cloud Functions
 
-Functions には Vercel のようなワンクリック巻き戻しが無い。
+Functions にはワンクリックの巻き戻しが無い。
 **前のコミットをチェックアウトして再デプロイする**のが確実:
 
 ```bash
@@ -168,7 +167,7 @@ cd mindmap-app && firebase deploy --only functions
 
 | 症状 | まずやること |
 |---|---|
-| 画面が真っ白・全ページ 500 | Vercel を直前デプロイに Promote |
+| 画面が真っ白・全ページ 500 | Netlify を直前デプロイに Publish deploy |
 | ログインだけ失敗する | Firebase の承認済みドメインを確認（デプロイは巻き戻さない） |
 | 特定ユーザーだけ権限エラー | Firestore ルールの履歴を確認 |
 | AI だけ動かない | Sentry と Cloud Logging を確認。Groq 障害なら待つ |
@@ -220,10 +219,15 @@ CI は毎回まっさらなので、この症状はローカル限定）
 Firebase の**承認済みドメイン**に本番ドメインが入っていない。
 Firebase コンソール → Authentication → Settings → 承認済みドメイン。
 
-### Vercel のビルドが「Next.js が見つからない」で落ちる
+### Netlify のビルドが「Next.js が見つからない」で落ちる
 
-Vercel の **Root Directory** が `mindmap-app` になっていない。
-`vercel.json` では指定できない設定なので、ダッシュボードで直す。
+リポジトリ直下の `netlify.toml` の `base = "mindmap-app"` が効いていない可能性がある。
+Netlify の Site configuration → Build & deploy → Base directory が空欄（または `mindmap-app`）か確認する。
+
+### 環境変数を変えたのに反映されない
+
+`NEXT_PUBLIC_*` はビルド時に JS へ埋め込まれる。Netlify の
+Deploys → Trigger deploy → **Clear cache and deploy site** で再ビルドする。
 
 ---
 

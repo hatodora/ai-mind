@@ -28,7 +28,7 @@
 |-----|--------|------|------|------|
 | **1** | **Sentry アカウント作成** | **You** | 本番前 | エラー収集（REL-09） |
 | **2** | **Firebase Analytics 連携** | **You** | 本番前 | 利用状況計測（REL-10） |
-| **3** | **Vercel Root Directory 設定** | **You** | デプロイ時 | Next.js ビルド必須 |
+| **3** | **Netlify のビルド・環境変数の確認** | **You** | デプロイ時 | 本番は Netlify に一本化（2026-12-09） |
 | **4** | **ポータル・管理ダッシュボード完成** | **You** | Phase A 完了後 | ユーザー・運用画面（REL-03〜05） |
 | **5** | **Firestore / Cloud Functions デプロイ** | **Claude** | コード + 外部設定後 | 本番ルール・AI 機能の確定 |
 | **6** | **本番ドメイン確認・承認済みドメイン登録** | **You** | デプロイ直前 | ログイン有効化（必須） |
@@ -41,7 +41,7 @@
 ```
 1. sentry.io でアカウント作成
 2. 新しい Next.js プロジェクト作成
-3. DSN をコピー → Vercel 環境変数に設定
+3. DSN をコピー → Netlify 環境変数に設定
 4. SENTRY_ORG / SENTRY_PROJECT / SENTRY_AUTH_TOKEN も取得（ソースマップ送信用・任意）
 ```
 
@@ -49,28 +49,28 @@
 ```
 1. Firebase コンソール → プロジェクト設定 → 全般
 2. ウェブアプリ下部に「Google Analytics を有効にする」（未設定ならクリック）
-3. measurementId（G-XXXXXXXXXX）をコピー → Vercel 環境変数に設定
+3. measurementId（G-XXXXXXXXXX）をコピー → Netlify 環境変数に設定
 ```
 
-### ステップ3: Vercel デプロイ準備（10分）
+### ステップ3: Netlify デプロイ確認（10分）
 ```
-1. https://vercel.com/new で GitHub リポジトリを Import
-2. Root Directory = mindmap-app に設定（必須！）
-3. 環境変数を登録（下表）
-4. Deploy（CI が緑なら通る）
+1. Netlify にリポジトリ接続済み（netlify.toml の base = mindmap-app）
+2. 環境変数を登録（下表）。変更後は「Clear cache and deploy site」で再ビルド
+3. Deploys が成功していることを確認（CI が緑なら通る）
+4. 不要になった Vercel プロジェクトは Git 連携を切る／削除する
 ```
 
 ### ステップ4: ドメイン確認（10分）
 ```
 1. 本番ドメイン決定 → Firebase コンソール → Authentication → Settings → 承認済みドメイン
    に追加
-2. Vercel → Settings → Domains で同じドメインを追加
+2. Netlify → Domain management で同じドメインを追加
 3. ログインテスト（本番ドメインで実際にログインできるか）
 ```
 
 ### ステップ5: Cloud Functions / Firestore ルールのデプロイ
 ```
-前提: Sentry DSN と Firebase Analytics measurementId が Vercel に設定済み
+前提: Sentry DSN と Firebase Analytics measurementId が Netlify に設定済み
 実行:
   cd mindmap-app
   firebase deploy --only firestore:rules,functions
@@ -78,9 +78,9 @@
 
 ---
 
-## 📋 **Vercel 環境変数チェックリスト**
+## 📋 **Netlify 環境変数チェックリスト**
 
-下表の値を Vercel → Settings → Environment Variables に登録。
+下表の値を Netlify → Site configuration → Environment variables に登録。
 詳細は [mindmap-app/.env.local.example](mindmap-app/.env.local.example) 参照。
 
 | 変数 | 状態 | 値の出典 |

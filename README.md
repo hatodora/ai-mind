@@ -33,4 +33,4 @@ http://localhost:3000 で起動します。環境変数は `mindmap-app/.env.loc
 
 ## デプロイ
 
-本番は Vercel、Netlify は予備系。手順は [docs/DEPLOY.md](docs/DEPLOY.md) を参照。
+本番は Netlify（2026-12-09 に一本化）。手順は [docs/DEPLOY.md](docs/DEPLOY.md) を参照。
