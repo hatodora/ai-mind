@@ -19,6 +19,8 @@ import {
 } from "@/lib/community";
 import { relativeTime } from "@/lib/format";
 import { PostMapView } from "@/components/community/PostMapView";
+import { ReportDialog } from "@/components/community/ReportDialog";
+import type { ReportTarget } from "@/lib/report";
 import type { CommunityComment, CommunityPost } from "@/types";
 
 /**
@@ -39,6 +41,8 @@ export default function PostPage({
   const [sending, setSending] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 通報ダイアログの対象（null なら閉じている）
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 
   const loggedIn = !!user && user.emailVerified && !!profile;
   const canComment = canPostToCommunity(profile);
@@ -181,12 +185,19 @@ export default function PostPage({
             >
               {bookmarked ? "🔖 保存済み" : "🔖 保存"}
             </button>
-            {user?.uid === post.authorUid && (
+            {user?.uid === post.authorUid ? (
               <button
                 onClick={() => void handleDeletePost()}
                 className="rounded-full px-3 py-1.5 text-xs text-muted transition-colors hover:bg-tint-danger hover:text-danger"
               >
                 削除
+              </button>
+            ) : (
+              <button
+                onClick={() => setReportTarget({ kind: "post", postId })}
+                className="rounded-full px-3 py-1.5 text-xs text-muted transition-colors hover:bg-tint-danger hover:text-danger"
+              >
+                通報
               </button>
             )}
           </div>
@@ -281,12 +292,26 @@ export default function PostPage({
                       <span>·</span>
                       <span>{relativeTime(c.createdAt)}</span>
                     </span>
-                    {user?.uid === c.authorUid && (
+                    {user?.uid === c.authorUid ? (
                       <button
                         onClick={() => void handleDeleteComment(c.id)}
                         className="rounded-full px-2 py-0.5 text-[10px] text-muted opacity-0 transition-all hover:bg-tint-danger hover:text-danger group-hover:opacity-100"
                       >
                         削除
+                      </button>
+                    ) : (
+                      // スマホにはホバーが無いので、通報は常に見える位置に置く
+                      <button
+                        onClick={() =>
+                          setReportTarget({
+                            kind: "comment",
+                            postId,
+                            commentId: c.id,
+                          })
+                        }
+                        className="rounded-full px-2 py-0.5 text-[10px] text-muted transition-colors hover:bg-tint-danger hover:text-danger"
+                      >
+                        通報
                       </button>
                     )}
                   </div>
@@ -299,6 +324,13 @@ export default function PostPage({
           )}
         </div>
       </div>
+
+      {reportTarget && (
+        <ReportDialog
+          target={reportTarget}
+          onClose={() => setReportTarget(null)}
+        />
+      )}
     </main>
   );
 }

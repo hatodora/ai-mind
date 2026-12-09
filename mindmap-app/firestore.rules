@@ -407,6 +407,40 @@ service cloud.firestore {
       allow create: if isSignedIn() && validInquiry();
     }
 
+    // ---------- reports: コミュニティの通報 ----------
+    // 作成はメール確認済みのユーザーのみ（年齢制限は付けない。閲覧は全年齢なので通報も全年齢）。
+    // ドキュメント ID を `${uid}__${postId}__${post|commentId}` に固定することで、
+    // 同じ人が同じ対象を何度も通報できない（2 回目は「上書き＝update」になり管理者以外は拒否される）。
+    // 閲覧・更新・削除は管理者専用（運用は Firebase コンソール）。
+    match /reports/{id} {
+      function validReport() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(
+            ['id', 'targetType', 'postId', 'commentId', 'reporterUid',
+             'reason', 'detail', 'status', 'createdAt'])
+          && d.keys().hasAll(
+            ['id', 'targetType', 'postId', 'reporterUid',
+             'reason', 'status', 'createdAt'])
+          && d.id == id
+          && d.targetType in ['post', 'comment']
+          && d.postId is string && d.postId.size() >= 1 && d.postId.size() <= 128
+          && (d.targetType == 'post'
+              ? !('commentId' in d)
+              : (d.commentId is string
+                 && d.commentId.size() >= 1 && d.commentId.size() <= 128))
+          && (d.targetType == 'post'
+              ? d.id == request.auth.uid + '__' + d.postId + '__post'
+              : d.id == request.auth.uid + '__' + d.postId + '__' + d.commentId)
+          && d.reporterUid == request.auth.uid
+          && d.reason in ['spam', 'harassment', 'inappropriate', 'personal_info', 'other']
+          && (!('detail' in d) || (d.detail is string && d.detail.size() <= 500))
+          && d.status == 'new'
+          && d.createdAt is number;
+      }
+      allow get, list, update, delete: if isAdmin();
+      allow create: if isVerified() && validReport();
+    }
+
     // ---------- twoFactorChallenges/{uid}: 6桁コード（MFA-01） ----------
     // クライアントからは読み書き一切不可。Admin SDK（Cloud Functions）だけが触る。
     // 保存するのはコードのハッシュ・有効期限・試行回数・最終送信時刻で、

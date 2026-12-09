@@ -516,6 +516,156 @@ describe("inquiries/{id}", () => {
   });
 });
 
+// ---------- reports ----------
+describe("reports/{id}", () => {
+  /** ドキュメント ID は `${uid}__${postId}__${post|commentId}`（再通報を ID の衝突で防ぐ） */
+  function postReport(uid: string, postId: string, overrides = {}) {
+    return {
+      id: `${uid}__${postId}__post`,
+      targetType: "post",
+      postId,
+      reporterUid: uid,
+      reason: "spam",
+      status: "new",
+      createdAt: now(),
+      ...overrides,
+    };
+  }
+  function commentReport(
+    uid: string,
+    postId: string,
+    commentId: string,
+    overrides = {},
+  ) {
+    return {
+      id: `${uid}__${postId}__${commentId}`,
+      targetType: "comment",
+      postId,
+      commentId,
+      reporterUid: uid,
+      reason: "harassment",
+      status: "new",
+      createdAt: now(),
+      ...overrides,
+    };
+  }
+  const seedReport = async (r: { id: string }) => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc(`reports/${r.id}`).set(r);
+    });
+  };
+
+  it("検証済みユーザーは投稿を通報できる", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1");
+    await assertSucceeds(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("検証済みユーザーはコメントを通報できる", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = commentReport("u1", "p1", "c1");
+    await assertSucceeds(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("詳細（任意）は 500 文字までなら付けられる", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1", { detail: "あ".repeat(500) });
+    await assertSucceeds(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("同じ対象への 2 回目の通報は作れない（上書きも不可）", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1");
+    await assertSucceeds(db.doc(`reports/${r.id}`).set(r));
+    await assertFails(db.doc(`reports/${r.id}`).set({ ...r, reason: "other" }));
+  });
+
+  it("別の対象なら続けて通報できる", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const a = postReport("u1", "p1");
+    const b = postReport("u1", "p2");
+    await assertSucceeds(db.doc(`reports/${a.id}`).set(a));
+    await assertSucceeds(db.doc(`reports/${b.id}`).set(b));
+  });
+
+  it("他人になりすまして通報できない", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u2", "p1");
+    await assertFails(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("理由が列挙外なら作れない", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1", { reason: "boring" });
+    await assertFails(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("詳細が 501 文字なら作れない", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1", { detail: "あ".repeat(501) });
+    await assertFails(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("コメント通報で commentId が無ければ作れない", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = commentReport("u1", "p1", "c1");
+    const { commentId: _omit, ...noComment } = r;
+    void _omit;
+    await assertFails(db.doc(`reports/${r.id}`).set(noComment));
+  });
+
+  it("id がドキュメント ID または規則と一致しなければ作れない", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1");
+    // ドキュメント ID と d.id が違う
+    await assertFails(db.doc("reports/other").set(r));
+    // 規則どおりでない ID（別の postId を指す ID）で作って重複防止を回避する試み
+    const evil = postReport("u1", "p1", { id: "u1__p1__post-2" });
+    await assertFails(db.doc(`reports/${evil.id}`).set(evil));
+  });
+
+  it("status が new 以外なら作れない", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1", { status: "resolved" });
+    await assertFails(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("想定外のフィールドがあれば作れない", async () => {
+    const db = verifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1", { extra: "x" });
+    await assertFails(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("メール未確認のユーザーは通報できない", async () => {
+    const db = unverifiedCtx("u1").firestore();
+    const r = postReport("u1", "p1");
+    await assertFails(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("未ログインでは通報できない", async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    const r = postReport("u1", "p1");
+    await assertFails(db.doc(`reports/${r.id}`).set(r));
+  });
+
+  it("一般ユーザーは自分の通報も読めず、更新・削除もできない", async () => {
+    const r = postReport("u1", "p1");
+    await seedReport(r);
+    const db = verifiedCtx("u1").firestore();
+    await assertFails(db.doc(`reports/${r.id}`).get());
+    await assertFails(db.collection("reports").get());
+    await assertFails(db.doc(`reports/${r.id}`).update({ status: "resolved" }));
+    await assertFails(db.doc(`reports/${r.id}`).delete());
+  });
+
+  it("管理者は通報を読める", async () => {
+    const r = postReport("u1", "p1");
+    await seedReport(r);
+    const db = adminCtx("admin1").firestore();
+    await assertSucceeds(db.doc(`reports/${r.id}`).get());
+  });
+});
+
 // ---------- 完全遮断コレクション ----------
 describe("Cloud Functions専用コレクション（invites / aiCache / system）", () => {
   it("invitesはクライアントから読み書きできない", async () => {
