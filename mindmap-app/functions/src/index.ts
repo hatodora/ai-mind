@@ -24,6 +24,17 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import Groq from "groq-sdk";
 import { reportError, reportEvent } from "./observability";
+import {
+  MODEL_NAME,
+  buildExplainMessages,
+  buildReviewMessages,
+  buildSuggestMessages,
+  generationOptions,
+  reviewNodeLines,
+  suggestNodeLines,
+  type AiKind,
+  type PromptMessages,
+} from "./ai-prompt";
 import { anonymizeReportsOf, purgeExpiredReports } from "./reports";
 import {
   notifyDailyLimit,
@@ -47,7 +58,6 @@ const GROQ_API_KEY = defineSecret("GROQ_API_KEY");
  * 未設定でもデプロイは通り、その場合はコードがログに出るだけになる
  */
 const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
-const MODEL_NAME = "llama-3.3-70b-versatile";
 const REGION = "asia-northeast1";
 
 /**
@@ -242,23 +252,35 @@ async function withCache(
  * APIキー失効・Groq障害・モデル廃止はいずれも全機能停止に直結するため、
  * 利用者向けには汎用メッセージを返しつつ、原因は必ず手元に残す。
  *
+ * 運営の指示（system）と利用者の入力（user）は分けて渡す（ai-prompt.ts）。
  * prompt には利用者の思考内容が含まれるので Sentry へは渡さない。
  */
-async function generate(prompt: string): Promise<string> {
+async function generate(
+  messages: PromptMessages,
+  kind: AiKind,
+): Promise<string> {
   const client = new Groq({ apiKey: GROQ_API_KEY.value() });
+  let text: string;
   try {
+    // generationOptions は SDK の型に無い項目（include_reasoning 等）を含むので、
+    // 展開して渡す（SDK は本文をそのまま送る）
+    const options = generationOptions(kind);
     const completion = await client.chat.completions.create({
-      model: MODEL_NAME,
-      messages: [{ role: "user", content: prompt }],
+      ...options,
+      messages: [
+        { role: "system", content: messages.system },
+        { role: "user", content: messages.user },
+      ],
     });
-    return (completion.choices[0]?.message?.content ?? "").trim();
+    text = (completion.choices[0]?.message?.content ?? "").trim();
   } catch (e) {
     await reportError(e, {
       fn: "generate",
       extra: {
         model: MODEL_NAME,
+        kind,
         status: (e as { status?: number }).status,
-        promptLength: prompt.length,
+        promptLength: messages.system.length + messages.user.length,
       },
     });
     throw new HttpsError(
@@ -266,6 +288,19 @@ async function generate(prompt: string): Promise<string> {
       "AIとの通信に失敗しました。少し時間をおいてお試しください",
     );
   }
+  if (text.length === 0) {
+    // 出力の上限を考える過程で使い切った等。空のままキャッシュさせない
+    await reportEvent("AIの応答が空でした", {
+      fn: "generate",
+      level: "warning",
+      extra: { model: MODEL_NAME, kind },
+    });
+    throw new HttpsError(
+      "unavailable",
+      "AIから応答を得られませんでした。少し時間をおいてお試しください",
+    );
+  }
+  return text;
 }
 
 // ---------- 入力検証ヘルパー ----------
@@ -741,18 +776,6 @@ export const purgeReports = onSchedule(
 
 // ---------- aiSuggest ----------
 
-const SUGGEST_SYSTEM = `あなたはユーザーの思考をサポートするマインドマップの相棒です。
-
-ルール:
-- ユーザーが主役。あなたはサポート役に徹する
-- 提案は必ず日本語、日常語を使う（カタカナ語・専門用語は避ける）
-- 1ターンで提案するノードは2〜3個
-- 提案は短いフレーズ（10〜20文字程度）
-- ユーザーがすでに書いたアイデアと重複しない
-- 「意識高い系コンサル」のような抽象論や横文字を使わない
-
-出力は必ず以下のJSON配列のみ。前後に説明文を書かないこと:
-["提案1", "提案2", "提案3"]`;
 
 export const aiSuggest = onCall(
   { region: REGION, secrets: [GROQ_API_KEY], enforceAppCheck: ENFORCE_APP_CHECK },
@@ -779,29 +802,20 @@ export const aiSuggest = onCall(
 
     await enforceRateLimit(uid);
 
-    const userNodes = contextNodes
-      .filter((n) => n.role !== "root")
-      .map((n) => `- ${n.label}（${n.role === "user" ? "ユーザー" : "AI"}）`)
-      .sort()
-      .join("\n");
+    const userNodes = suggestNodeLines(contextNodes);
+    const messages = buildSuggestMessages({
+      theme,
+      selectedNodeLabel,
+      nodes: contextNodes,
+      ageGuide: AGE_GUIDES[ageBand],
+      personaHint: PERSONA_HINTS[personality],
+    });
 
-    const prompt = `${SUGGEST_SYSTEM}
-
-読み手について: ${AGE_GUIDES[ageBand]}
-言葉選びのヒント: ${PERSONA_HINTS[personality]}
-
-中心テーマ: ${theme}
-今ユーザーが選択しているノード: ${selectedNodeLabel}
-
-これまでのマップ全体:
-${userNodes || "（まだ何もない）"}
-
-選択ノード「${selectedNodeLabel}」から派生する次のアイデアを2〜3個、JSON配列で返してください。`;
-
+    // モデルを変えたら古い応答を使わないよう、キャッシュキーに含める
     const { text } = await withCache(
       "suggest",
-      { theme, selectedNodeLabel, userNodes, ageBand, personality },
-      () => generate(prompt),
+      { model: MODEL_NAME, theme, selectedNodeLabel, userNodes, ageBand, personality },
+      () => generate(messages, "suggest"),
     );
 
     const jsonMatch = text.match(/\[[\s\S]*\]/);
@@ -845,16 +859,16 @@ export const aiExplain = onCall(
 
     await enforceRateLimit(uid);
 
-    const prompt = `${personaAgeBlock(personality, ageBand)}
-
-マインドマップで「${theme}」というテーマについて考えています。
-そのなかの「${label}」というキーワードについて、2〜3文で説明してください。
-身近な例えを入れると伝わりやすくなります。出力は説明文のみ。前置きは不要です。`;
+    const messages = buildExplainMessages({
+      theme,
+      label,
+      personaAgeBlock: personaAgeBlock(personality, ageBand),
+    });
 
     const { text } = await withCache(
       "explain",
-      { theme, label, ageBand, personality },
-      () => generate(prompt),
+      { model: MODEL_NAME, theme, label, ageBand, personality },
+      () => generate(messages, "explain"),
     );
     return { explanation: text };
   },
@@ -885,43 +899,20 @@ export const aiReview = onCall(
 
     await enforceRateLimit(uid);
 
-    const nodeList = nodes
-      .filter((n) => n.role !== "root")
-      .map((n) => `- ${n.label}`)
-      .join("\n");
-
-    const prompt = `あなたはユーザーの問題解決を支援するパートナーです。
-${personaAgeBlock(personality, ageBand)}
-
-以下はユーザーが「${theme}」について作ったマインドマップです。
-
-${nodeList}
-
-このマップを見て、以下の3つを日常語で答えてください:
-
-1. 良いところ（具体的に1〜2点）
-2. もう少し深掘りすると面白そうなところ（1〜2点）
-3. 次のアクション（具体的に2〜3個、明日からできること）
-
-意識高い系の横文字や抽象論は禁止。人格と読み手のガイドに沿ったトーンで答えてください。
-
-最後に、本文とは別の行として次の2行を順に出力してください（説明やコードブロックは不要。
-どちらも上のリストにあるラベルをそのまま使うこと）:
-
-1行目 — 回答の中で実際に参照・言及したノードのラベル:
-USED_NODES: ["ラベルA", "ラベルB"]
-
-2行目 — マップ全体のノードを内容の近さで3〜6個のトピックに分類した結果
-（トピック名は10文字以内の日常語。各ラベルは最大1つのトピックにだけ入れる）:
-CATEGORIES: [{"name":"トピック名","nodes":["ラベルA","ラベルB"]}]`;
+    const nodeList = reviewNodeLines(nodes);
+    const messages = buildReviewMessages({
+      theme,
+      nodes,
+      personaAgeBlock: personaAgeBlock(personality, ageBand),
+    });
 
     // キャッシュキーはペイロードのハッシュでプロンプト本文を含まないため、
     // プロンプト仕様が変わったら promptVersion を上げて古いキャッシュを避ける
-    // （v2: NF-05 CATEGORIES 行の追加）
+    // （v2: NF-05 CATEGORIES 行の追加 / v3: system と <data> の分離）
     const { text } = await withCache(
       "review",
-      { theme, nodeList, ageBand, personality, promptVersion: 2 },
-      () => generate(prompt),
+      { model: MODEL_NAME, theme, nodeList, ageBand, personality, promptVersion: 3 },
+      () => generate(messages, "review"),
     );
     // 根拠ノード（NF-03）・トピック分類（NF-05）はキャッシュには生のまま保存し、
     // 返す直前に分離する
