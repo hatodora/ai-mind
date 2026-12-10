@@ -51,6 +51,25 @@ export interface MfaClaims {
   auth_time?: unknown;
 }
 
+/**
+ * 2要素認証を «新しく» 有効にできる状態か。
+ *
+ * 確認コードのメールは、独自ドメインを Resend で認証して functions の
+ * MAIL_FROM を差し替えるまで、Resend の試験用差出人（resend.dev）から出る。
+ * 試験用差出人は Resend アカウントの持ち主にしか送れないので、
+ * それ以外の人が有効にしようとするとコードが届かず、エラーになる。
+ * 差し替えたら true にする。
+ */
+export const TWO_FACTOR_SIGNUP_OPEN = false;
+
+/**
+ * 設定画面に2要素認証の項目を出すか。
+ * すでに有効にしている人には、無効に戻せるよう出し続ける。
+ */
+export function showTwoFactorSetting(enabled: boolean | undefined): boolean {
+  return TWO_FACTOR_SIGNUP_OPEN || enabled === true;
+}
+
 /** この利用者は2要素認証を有効にしているか */
 export function isTwoFactorEnabled(claims: MfaClaims): boolean {
   return claims.mfaRequired === true;

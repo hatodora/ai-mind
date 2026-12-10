@@ -7,6 +7,7 @@ import {
   needsTwoFactor,
   normalizeCode,
   resendWaitSeconds,
+  showTwoFactorSetting,
 } from "./two-factor";
 
 const NOW = 1_800_000_000_000;
@@ -149,5 +150,18 @@ describe("サインインへの束縛（auth_time）", () => {
         ),
       ).toBe(false);
     }
+  });
+});
+
+describe("showTwoFactorSetting", () => {
+  // 確認コードのメールは、独自ドメインを Resend で認証するまで
+  // 運営者のアドレスにしか届かない。それまでは新しく有効にさせない
+  it("まだ有効にしていない人には、設定を見せない", () => {
+    expect(showTwoFactorSetting(false)).toBe(false);
+    expect(showTwoFactorSetting(undefined)).toBe(false);
+  });
+
+  it("すでに有効にしている人には、無効に戻せるよう設定を見せる", () => {
+    expect(showTwoFactorSetting(true)).toBe(true);
   });
 });

@@ -22,6 +22,7 @@ import {
 } from "@/lib/terms";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { TwoFactorSetting } from "@/components/TwoFactorSetting";
+import { showTwoFactorSetting } from "@/lib/two-factor";
 import type { AIPersonality, AssistLevel, UserProfile } from "@/types";
 
 /** AIアシスト既定レベルの選択肢（UP-02） */
@@ -103,6 +104,7 @@ function SettingsForm({
   signOut: (opts?: { force?: boolean }) => Promise<void>;
 }) {
   const router = useRouter();
+  const { twoFactorEnabled } = useAuth();
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [birthDate, setBirthDate] = useState(profile.birthDate ?? "");
   const [personality, setPersonality] = useState<AIPersonality>(
@@ -298,8 +300,10 @@ function SettingsForm({
           </div>
 
           {/* 2要素認証（MFA-04）。プロフィールの «保存する» とは独立して、
-              その場でサーバーと往復する */}
-          <TwoFactorSetting />
+              その場でサーバーと往復する。
+              確認コードのメールが運営者以外に届くようになるまでは、
+              すでに有効にしている人にだけ出す（showTwoFactorSetting） */}
+          {showTwoFactorSetting(twoFactorEnabled) && <TwoFactorSetting />}
 
           {/* 表示テーマ（THM-03）。
               プロフィールではなく端末に保存するので、
