@@ -23,63 +23,80 @@
 
 ---
 
-## 1. Firebase App Check（reCAPTCHA v3）
+## 1. Firebase App Check（reCAPTCHA Enterprise）
 
 App Check は「このリクエストは本物の自分のアプリから来たか」を検証する。
 有効にすると、curl や自作スクリプトから Cloud Functions を叩けなくなる。
 
-### 1-1. reCAPTCHA v3 のサイトキーを取る
+鍵は Google Cloud コンソールの **Fraud Defense** で作る reCAPTCHA Enterprise の鍵を使う。
+アプリ側は `ReCaptchaEnterpriseProvider`（`src/lib/app-check.ts`）で読み込む。
+v3 の鍵と Enterprise の鍵は種類が違い、混ぜるとトークンが取れない。
 
-1. https://www.google.com/recaptcha/admin/create を開く
-2. ラベル: 任意（例 `mindmap-appcheck`）
-3. reCAPTCHA タイプ: **スコアベース（v3）** を選択
-4. ドメイン: 本番ドメイン（Vercel のドメイン）を追加
-   - ローカル確認もしたい場合は `localhost` も追加
-5. 作成すると **サイトキー** と **シークレットキー** が出る
+### 1-1. 鍵を作る
+
+1. https://console.cloud.google.com/security/recaptcha を開く
+2. 画面上部のプロジェクトが `ai-mindmap-app` であることを確認する
+3. 求められたら reCAPTCHA Enterprise API を有効にする
+4. **鍵を作成** → アプリケーションの種類は **ウェブ**
+5. ドメインに本番のドメインを **ホスト名だけ** で入れる（例 `human-with-ai-mindmap.netlify.app`。
+   `https://` や末尾の `/` を付けると無効と言われる）
+6. 「ドメインの確認を無効にする」はオフのまま、チェックボックスのチャレンジは使わない
+7. **`localhost` は入れない**（本番用の鍵に入れてはいけない。ローカルはデバッグトークンを使う）
+
+無料枠を超える規模になったら、Google Cloud の reCAPTCHA の料金を確認すること。
+App Check の確認は 1 人あたり 1 時間に 1 回程度しか呼ばれない。
 
 ### 1-2. Firebase コンソールに登録
 
-1. Firebase コンソール → **App Check** → **アプリ** タブ
-2. 対象の Web アプリを選び **reCAPTCHA v3** を選択
-3. さきほどの **シークレットキー**（サイトキーではない方）を貼る
-4. 保存
+1. Firebase コンソール → **セキュリティ** → **App Check** → **アプリ** タブ
+2. 対象の Web アプリを選び、プロバイダに **reCAPTCHA Enterprise** を選ぶ
+3. 作った鍵の ID を貼って保存（シークレットキーは無い）
 
-### 1-3. クライアントに公開キーを設定
+### 1-3. クライアントに鍵を設定
 
-`mindmap-app/.env.local`（および Vercel の環境変数）に追加:
+Netlify の環境変数（`mindmap-app/.env.local` も同様）に追加:
 
 ```
-NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY=<reCAPTCHA v3 のサイトキー>
+NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY=<reCAPTCHA Enterprise の鍵の ID>
 ```
 
-> サイトキーはブラウザに露出する前提の公開値なので、これで問題ない。
-> シークレットキーは Firebase コンソールにだけ入れる。**リポジトリに置かない**。
+> 鍵の ID はブラウザに露出する前提の公開値なので、これで問題ない。
+
+`NEXT_PUBLIC_` の値はビルド時に埋め込まれるので、Netlify で
+**Deploys → Trigger deploy → Clear cache and deploy site** を実行して作り直す。
 
 この時点でクライアントは App Check トークンを送り始めるが、
 サーバー側はまだ強制していないので、失敗してもアプリは普通に動く。
 
 ### 1-4. しばらく「監視のみ」で様子を見る
 
-Firebase コンソール → App Check → **API** タブで、
-Cloud Functions のリクエストのうち何割が検証済みかを見られる。
-**検証済みが 100% 近くになるまで待つ**（数日）。
+Cloud Functions の分は Firebase コンソールの App Check の画面には出ない。
+Google Cloud の **ログ エクスプローラ** で次の条件を指定して見る:
+
+```
+labels.firebase-log-type="callable-request-verification"
+```
+
+ログの `app` が `VALID` なら確認済み、`MISSING` / `INVALID` なら未確認。
+**確認済みが 100% 近くになるまで待つ**（数日）。
 ここで急に強制すると、まだ古いページを開いている利用者が弾かれる。
 
 ### 1-5. 強制を有効化
 
-十分に検証済み比率が上がったら、`mindmap-app/functions/.env` を作って:
+十分に確認済みの割合が上がったら、`mindmap-app/functions/.env` を:
 
 ```
 ENFORCE_APP_CHECK=true
 ```
 
-そして Functions をデプロイ:
+にして Functions をデプロイ:
 
 ```bash
 cd mindmap-app && firebase deploy --only functions
 ```
 
-Firebase コンソール側でも App Check → API → Cloud Functions を **「適用」** に切り替える。
+Cloud Functions（2nd gen の Callable）の強制は、この `enforceAppCheck` の設定だけで効く。
+Firebase コンソールに Functions 用の「適用」スイッチは無い。
 
 ### ローカル開発でどうするか
 
@@ -214,7 +231,7 @@ NEXT_PUBLIC_FIREBASE_APP_ID=...
 # NEXT_PUBLIC_AI_BACKEND=routes
 
 # App Check（REL-06）
-NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY=<reCAPTCHA v3 サイトキー>
+NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY=<reCAPTCHA Enterprise の鍵の ID>
 # ↓ ローカル専用。本番には入れない
 # NEXT_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN=<デバッグトークン>
 
@@ -392,7 +409,7 @@ Resend アカウントに登録したメールにすれば、ドメイン認証�
 - [ ] **通報**: 自分以外のアカウントで投稿を通報 → `reports` にドキュメントができ、もう一度通報すると「通報済み」と出ることを実測
 - [ ] 本番に `NEXT_PUBLIC_AI_BACKEND` を **設定していない**ことを確認（既定で Functions 経由）
 - [ ] 未認証 AI 経路が本番で閉じていることを確認（`/api/ai/suggest` に POST して 403）
-- [ ] reCAPTCHA v3 のキーを取得し、Firebase App Check に登録
+- [ ] reCAPTCHA Enterprise の鍵を Fraud Defense で作り、Firebase App Check に登録
 - [ ] `NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY` を本番に設定
 - [ ] App Check の検証済み比率を数日観察（100% 近くになるまで待つ）
 - [ ] `ENFORCE_APP_CHECK=true` にして Functions を再デプロイ ＋ コンソールで「適用」

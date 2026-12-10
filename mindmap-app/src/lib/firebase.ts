@@ -1,9 +1,6 @@
 import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import {
-  initializeAppCheck,
-  ReCaptchaV3Provider,
-  type AppCheck,
-} from "firebase/app-check";
+import { initializeAppCheck, type AppCheck } from "firebase/app-check";
+import { createAppCheckProvider } from "./app-check";
 import { getAuth, type Auth } from "firebase/auth";
 import {
   getFirestore,
@@ -39,7 +36,7 @@ export function isFirebaseConfigured(): boolean {
 }
 
 /**
- * App Check（REL-06）の reCAPTCHA v3 サイトキー。
+ * App Check（REL-06）の reCAPTCHA Enterprise の鍵（Fraud Defense で作るウェブ用の鍵）。
  * 設定されている場合のみ App Check を有効化する。
  * これはブラウザに露出する前提の公開キーで、秘密情報ではない。
  */
@@ -78,7 +75,7 @@ function setupAppCheck(firebaseApp: FirebaseApp): void {
   }
   try {
     appCheck = initializeAppCheck(firebaseApp, {
-      provider: new ReCaptchaV3Provider(appCheckSiteKey),
+      provider: createAppCheckProvider(appCheckSiteKey),
       // 期限切れ前に自動でトークンを更新する
       isTokenAutoRefreshEnabled: true,
     });
