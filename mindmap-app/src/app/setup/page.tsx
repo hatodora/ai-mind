@@ -7,7 +7,11 @@ import { PageSkeleton } from "@/components/Skeleton";
 import { useAuth, randomDisplayName } from "@/contexts/AuthContext";
 import { DEFAULT_ASSIST_LEVEL } from "@/lib/gauge";
 import { ageFromBirthDate } from "@/lib/ai-persona";
-import { TERMS_VERSION, needsGuardianConsent } from "@/lib/terms";
+import {
+  TERMS_VERSION,
+  ageInJapan,
+  needsGuardianConsent,
+} from "@/lib/terms";
 import { GuardianConsentCheck } from "@/components/GuardianConsentCheck";
 import { BirthDatePicker } from "@/components/BirthDatePicker";
 import type { AssistLevel } from "@/types";
@@ -58,7 +62,10 @@ export default function SetupPage() {
     derivedAge !== null && derivedAge >= 5 && derivedAge <= 120;
 
   // 16歳未満は保護者の同意（自己申告）も必須
-  const needGuardian = needsGuardianConsent(derivedAge);
+  // 年齢の判定はルールと同じ «日本時間» で行う（端末の時刻に左右されない）
+  const needGuardian = needsGuardianConsent(
+    birthDate ? ageInJapan(birthDate) : null,
+  );
   const canSubmit =
     ageValid && agreed && (!needGuardian || guardianAgreed) && !busy;
 

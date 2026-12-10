@@ -37,6 +37,33 @@ export const MIN_SERVICE_AGE = 5;
  */
 export const GUARDIAN_CONSENT_AGE = 16;
 
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/**
+ * 日本時間での満年齢（YYYY-MM-DD の誕生日から）。形式不正・非実在日は null。
+ * 保護者の同意の判定は、画面とルール（firestore.rules の ageInJst）で必ずこれを使う。
+ * 端末の時刻と UTC がずれると、16 歳の誕生日の 0〜9 時に画面とルールの判定が食い違い、
+ * 登録・再同意ができなくなるため。
+ */
+export function ageInJapan(
+  birthDate: string,
+  now: Date = new Date(),
+): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const b = new Date(Date.UTC(y, mo - 1, d));
+  if (b.getUTCFullYear() !== y || b.getUTCMonth() !== mo - 1 || b.getUTCDate() !== d) {
+    return null;
+  }
+  const t = new Date(now.getTime() + JST_OFFSET_MS);
+  const passed =
+    t.getUTCMonth() > mo - 1 ||
+    (t.getUTCMonth() === mo - 1 && t.getUTCDate() >= d);
+  const age = t.getUTCFullYear() - y - (passed ? 0 : 1);
+  return age >= 0 && age <= 130 ? age : null;
+}
+
 /** 保護者の同意が要る年齢か。年齢が分からない（誕生日未入力）あいだは false */
 export function needsGuardianConsent(age: number | null): boolean {
   return age !== null && age < GUARDIAN_CONSENT_AGE;
@@ -71,6 +98,17 @@ export function consentFields(
     ...(termsAcceptedAt !== undefined ? { termsAcceptedAt } : {}),
     ...(guardianConsentAt !== undefined ? { guardianConsentAt } : {}),
   };
+}
+
+/**
+ * 16 歳未満なのに保護者の同意の記録が無いか（設定画面で誕生日を 16 歳未満に
+ * 直したときなど）。true なら、保存の前に保護者の同意を取り直す
+ */
+export function missingGuardianConsent(
+  profile: ConsentRecord,
+  age: number | null,
+): boolean {
+  return needsGuardianConsent(age) && profile.guardianConsentAt === undefined;
 }
 
 /** プロフィールが現行の利用規約に合意済みか */

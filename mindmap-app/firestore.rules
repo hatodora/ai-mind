@@ -69,6 +69,17 @@ service cloud.firestore {
         - ((request.time.month() < m
             || (request.time.month() == m && request.time.day() < d)) ? 1 : 0);
     }
+    // 日本時間での満年齢。保護者の同意（16歳未満）の判定だけはこちらを使う。
+    // 画面（src/lib/terms.ts の ageInJapan）と同じ計算にしないと、
+    // 16歳の誕生日の 0〜9 時に画面とルールの判定が食い違い、登録できなくなる。
+    function ageInJst(birthDate) {
+      let p = birthDate.split('-');
+      let m = int(p[1]);
+      let d = int(p[2]);
+      let t = request.time + duration.value(9, 'h');
+      return t.year() - int(p[0])
+        - ((t.month() < m || (t.month() == m && t.day() < d)) ? 1 : 0);
+    }
     function validBirthDate(b) {
       return b is string && b.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
@@ -123,7 +134,7 @@ service cloud.firestore {
       // 旧版に同意したままの人は、次の再同意（/terms/accept）までは対象外。
       function guardianConsentOk() {
         let d = request.resource.data;
-        let age = ('birthDate' in d) ? ageOn(d.birthDate) : d.age;
+        let age = ('birthDate' in d) ? ageInJst(d.birthDate) : d.age;
         return age >= 16
           || !('termsVersion' in d) || d.termsVersion < 4
           || ('guardianConsentAt' in d);

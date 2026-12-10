@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   GUARDIAN_CONSENT_AGE,
   TERMS_VERSION,
+  ageInJapan,
   consentFields,
+  missingGuardianConsent,
   hasAcceptedCurrentTerms,
   needsGuardianConsent,
 } from "./terms";
@@ -81,5 +83,40 @@ describe("consentFields", () => {
 
   it("記録が何も無ければ項目自体を持たない（Firestore は undefined を保存できない）", () => {
     expect(consentFields({}, null, NOW)).toEqual({});
+  });
+});
+
+// 保護者同意の年齢判定は、画面とルールで同じ «日本時間の満年齢» を使う。
+// 端末の時刻（ブラウザ）と UTC（ルール）がずれると、16 歳の誕生日の 0〜9 時に
+// 画面はチェックを出さず、ルールは記録を求めて、登録できなくなる
+describe("ageInJapan", () => {
+  it("日本時間で誕生日を迎えた瞬間に歳をとる（UTC ではまだ前日）", () => {
+    // 2026-12-10 00:30 JST = 2026-12-09 15:30 UTC
+    expect(ageInJapan("2010-12-10", new Date("2026-12-09T15:30:00Z"))).toBe(16);
+  });
+
+  it("日本時間で前日の 23:59 なら、まだ 15 歳", () => {
+    expect(ageInJapan("2010-12-10", new Date("2026-12-09T14:59:00Z"))).toBe(15);
+  });
+
+  it("形式の不正な誕生日は null", () => {
+    expect(ageInJapan("2010/12/10", new Date("2026-12-09T15:30:00Z"))).toBeNull();
+  });
+});
+
+// 設定画面で誕生日を 16 歳未満に直すとき、保護者の同意の記録が無ければ取り直す
+// （無いまま保存するとルールが拒否する）
+describe("missingGuardianConsent", () => {
+  it("16 歳未満で、記録が無ければ取り直しが要る", () => {
+    expect(missingGuardianConsent({ termsVersion: 4 }, 15)).toBe(true);
+  });
+
+  it("記録があれば要らない", () => {
+    expect(missingGuardianConsent({ termsVersion: 4, guardianConsentAt: 1 }, 15)).toBe(false);
+  });
+
+  it("16 歳以上・年齢不明なら要らない", () => {
+    expect(missingGuardianConsent({ termsVersion: 4 }, 16)).toBe(false);
+    expect(missingGuardianConsent({ termsVersion: 4 }, null)).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ import { logger } from "firebase-functions";
 import type { Firestore } from "firebase-admin/firestore";
 import { sendMail, type MailMessage } from "./mail";
 import { reportError } from "./observability";
+import { DELETED_REPORT_PREFIX } from "./reports";
 
 const SUBJECT_PREFIX = "【思索 / Mindmap 管理】";
 const EXCERPT_MAX = 100;
@@ -233,6 +234,14 @@ export async function notifyReport(
 ): Promise<void> {
   if (!data) {
     logger.warn("[notifyReport] ドキュメントのデータがありません");
+    return;
+  }
+  // 退会時に通報者 ID を外して移した通報（reports.ts）も作成トリガーを通るが、
+  // 新しい通報ではないので通知しない（1 日の枠も使わない）
+  if (
+    str(data.id).startsWith(DELETED_REPORT_PREFIX) ||
+    data.reporterDeletedAt !== undefined
+  ) {
     return;
   }
   const rep = {

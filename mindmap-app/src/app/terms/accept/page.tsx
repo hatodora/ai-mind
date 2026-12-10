@@ -9,10 +9,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import {
   TERMS_EFFECTIVE_DATE,
   TERMS_VERSION,
+  ageInJapan,
   hasAcceptedCurrentTerms,
   needsGuardianConsent,
 } from "@/lib/terms";
-import { ageFromBirthDate } from "@/lib/ai-persona";
 import { GuardianConsentCheck } from "@/components/GuardianConsentCheck";
 
 /**
@@ -59,10 +59,9 @@ function TermsAcceptInner() {
 
   if (initializing || !user || !profile) return <PageSkeleton lines={2} />;
 
-  // 16歳未満は保護者の同意（自己申告）も必須。年齢は誕生日から導出する
-  const age = profile.birthDate
-    ? ageFromBirthDate(profile.birthDate)
-    : profile.age;
+  // 16歳未満は保護者の同意（自己申告）も必須。年齢はルールと同じ «日本時間» で
+  // 誕生日から導出する（誕生日の無い旧プロフィールは申告値）
+  const age = profile.birthDate ? ageInJapan(profile.birthDate) : profile.age;
   const needGuardian = needsGuardianConsent(age);
   const canAccept = agreed && (!needGuardian || guardianAgreed) && !busy;
 

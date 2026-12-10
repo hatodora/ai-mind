@@ -977,6 +977,42 @@ describe("保護者の同意（16歳未満）", () => {
       ),
     );
   });
+  it("日本時間で今日 16 歳になった人は、保護者の同意の記録なしで v4 に同意できる", async () => {
+    // 画面は日本時間で年齢を判定する。ルールが UTC で判定すると、誕生日の 0〜9 時
+    // （UTC ではまだ前日）だけ 15 歳と見なして拒否してしまう。
+    // エミュレータの時刻は止められないので、この食い違いを再現できるのは
+    // 日本時間 0〜9 時に実行したときだけ（それ以外の時間帯は常に通る）
+    const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    const birthDate = `${jst.getUTCFullYear() - 16}-${String(jst.getUTCMonth() + 1).padStart(2, "0")}-${String(jst.getUTCDate()).padStart(2, "0")}`;
+    const db = verifiedCtx("g7").firestore();
+    await assertSucceeds(
+      db.doc("users/g7").set(validUserDoc("g7", { birthDate, age: 16, ...v4() })),
+    );
+  });
+
+  it("大人の誕生日で登録した人が 16 歳未満に直すときは、保護者の同意の記録が要る", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx
+        .firestore()
+        .doc("users/g8")
+        .set(validUserDoc("g8", { birthDate: birthDateForAge(20), age: 20, ...v4() }));
+    });
+    const db = verifiedCtx("g8").firestore();
+    const corrected = {
+      birthDate: birthDateForAge(15),
+      age: 15,
+      birthDateEdits: 1,
+    };
+    // 記録が無いまま直すと拒否（設定画面は保護者の同意を取り直してから保存する）
+    await assertFails(
+      db.doc("users/g8").set(validUserDoc("g8", { ...corrected, ...v4() })),
+    );
+    await assertSucceeds(
+      db
+        .doc("users/g8")
+        .set(validUserDoc("g8", { ...corrected, ...v4({ guardianConsentAt: now() }) })),
+    );
+  });
 });
 
 describe("年齢の申告", () => {

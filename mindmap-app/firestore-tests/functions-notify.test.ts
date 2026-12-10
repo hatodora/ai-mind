@@ -267,6 +267,30 @@ describe("通知メールの 1 日の上限", () => {
   });
 });
 
+// 退会時に通報を通報者 ID なしの文書（deleted__…）へ移すと、作成トリガーがもう一度動く。
+// それは新しい通報ではないので、通知もしないし、1 日の枠も使わない
+describe("退会で移した通報", () => {
+  it("deleted__ の通報は通知せず、枠も消費しない", async () => {
+    const send = vi.fn<(m: MailMessage) => Promise<void>>(async () => {});
+    const reserve = vi.fn(async () => true);
+    await notifyReport(
+      {
+        id: "deleted__abc",
+        targetType: "post",
+        postId: "p1",
+        reason: "spam",
+        reporterDeletedAt: 1,
+      },
+      send,
+      ADMIN,
+      SITE,
+      reserve,
+    );
+    expect(send).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
+  });
+});
+
 describe("notifyDailyLimit", () => {
   it("既定は 30、環境変数 ADMIN_NOTIFY_DAILY_LIMIT で変えられる", () => {
     expect(notifyDailyLimit()).toBe(30);

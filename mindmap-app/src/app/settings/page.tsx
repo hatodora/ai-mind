@@ -14,6 +14,12 @@ import {
   ageFromBirthDate,
 } from "@/lib/ai-persona";
 import { BirthDatePicker } from "@/components/BirthDatePicker";
+import { GuardianConsentCheck } from "@/components/GuardianConsentCheck";
+import {
+  TERMS_VERSION,
+  ageInJapan,
+  missingGuardianConsent,
+} from "@/lib/terms";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { TwoFactorSetting } from "@/components/TwoFactorSetting";
 import type { AIPersonality, AssistLevel, UserProfile } from "@/types";
@@ -91,6 +97,8 @@ function SettingsForm({
     personality?: AIPersonality;
     assistLevel?: AssistLevel;
     showNameInCommunity?: boolean;
+    acceptedTermsVersion?: number;
+    guardianConsented?: boolean;
   }) => Promise<void>;
   signOut: (opts?: { force?: boolean }) => Promise<void>;
 }) {
@@ -106,6 +114,7 @@ function SettingsForm({
   const [showName, setShowName] = useState(
     profile.showNameInCommunity ?? false,
   );
+  const [guardianAgreed, setGuardianAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,7 +130,15 @@ function SettingsForm({
   const editsRemaining = Math.max(0, MAX_BIRTHDATE_EDITS - editsUsed);
   const birthDateLocked = hadBirthDate && editsRemaining <= 0;
   const birthDateCleared = hadBirthDate && birthDate === "";
-  const canSave = ageValid && !birthDateCleared;
+  // 誕生日を 16 歳未満に直したのに保護者の同意の記録が無い（大人の誕生日で
+  // 登録していた等）なら、ここで取り直す。無いまま保存するとルールが拒否する。
+  // 年齢の判定はルールと同じ «日本時間»
+  const needGuardian = missingGuardianConsent(
+    profile,
+    birthDate ? ageInJapan(birthDate) : profile.age,
+  );
+  const canSave =
+    ageValid && !birthDateCleared && (!needGuardian || guardianAgreed);
 
   const handleSave = async () => {
     if (!canSave || busy) return;
@@ -136,6 +153,11 @@ function SettingsForm({
         personality,
         assistLevel,
         showNameInCommunity: showName,
+        // 保護者の同意を取り直したら、規約への同意もあわせて記録する
+        // （チェックの文言は「保護者が規約とポリシーを確認し、同意している」）
+        ...(needGuardian
+          ? { acceptedTermsVersion: TERMS_VERSION, guardianConsented: true }
+          : {}),
       });
       setSaved(true);
     } catch (e) {
@@ -195,6 +217,12 @@ function SettingsForm({
               {hadBirthDate &&
                 `（あと${editsRemaining}回まで変更できます）`}
             </p>
+          )}
+          {needGuardian && (
+            <GuardianConsentCheck
+              checked={guardianAgreed}
+              onChange={setGuardianAgreed}
+            />
           )}
 
           {/* AIパーソナリティ（UP-04） */}
