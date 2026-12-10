@@ -32,7 +32,7 @@ import {
   MAX_BIRTHDATE_EDITS,
   ageFromBirthDate,
 } from "@/lib/ai-persona";
-import { hasAcceptedCurrentTerms } from "@/lib/terms";
+import { consentFields, hasAcceptedCurrentTerms } from "@/lib/terms";
 import type { AIPersonality, AssistLevel, UserProfile } from "@/types";
 import {
   type MfaClaims,
@@ -99,6 +99,11 @@ interface AuthState {
      * が記録される。setup 初回・利用規約再合意時に指定する
      */
     acceptedTermsVersion?: number;
+    /**
+     * 16歳未満が保護者の同意を得たと申告したか。acceptedTermsVersion と一緒に渡すと
+     * guardianConsentAt=now が記録される
+     */
+    guardianConsented?: boolean;
   }) => Promise<void>;
   /**
    * チュートリアル完走をプロフィールへ記録する（TUT-03）。
@@ -254,6 +259,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       personality?: AIPersonality;
       showNameInCommunity?: boolean;
       acceptedTermsVersion?: number;
+      /** 16歳未満が、保護者の同意を得たと申告して同意したか */
+      guardianConsented?: boolean;
     }) => {
       const u = firebaseAuth().currentUser;
       if (!u) throw new Error("ログインしていません");
@@ -276,14 +283,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         );
       }
       const birthDateEdits = birthDateChanged ? prevEdits + 1 : prevEdits;
-      // 利用規約合意（REL-03）。新規合意があれば now を記録、
-      // 未指定なら既存の合意日時・バージョンを維持する
-      const termsVersion =
-        input.acceptedTermsVersion ?? profile?.termsVersion;
-      const termsAcceptedAt =
-        input.acceptedTermsVersion !== undefined
-          ? now
-          : profile?.termsAcceptedAt;
+      // 利用規約合意（REL-03）と保護者の同意。新規合意があれば now を記録、
+      // 未指定なら既存の記録を維持する（全置換なので落とすと消える）
+      const consent = consentFields(input, profile, now);
       const next: UserProfile = {
         uid: u.uid,
         email: u.email ?? "",
@@ -299,8 +301,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           input.personality ?? profile?.personality ?? DEFAULT_PERSONALITY,
         showNameInCommunity:
           input.showNameInCommunity ?? profile?.showNameInCommunity ?? false,
-        ...(termsVersion !== undefined ? { termsVersion } : {}),
-        ...(termsAcceptedAt !== undefined ? { termsAcceptedAt } : {}),
+        ...consent,
         // 保存は全置換なので、この画面が扱わない項目も引き継がないと消える
         ...(profile?.tutorialCompletedAt !== undefined
           ? { tutorialCompletedAt: profile.tutorialCompletedAt }

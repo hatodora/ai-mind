@@ -7,7 +7,8 @@ import { PageSkeleton } from "@/components/Skeleton";
 import { useAuth, randomDisplayName } from "@/contexts/AuthContext";
 import { DEFAULT_ASSIST_LEVEL } from "@/lib/gauge";
 import { ageFromBirthDate } from "@/lib/ai-persona";
-import { TERMS_VERSION } from "@/lib/terms";
+import { TERMS_VERSION, needsGuardianConsent } from "@/lib/terms";
+import { GuardianConsentCheck } from "@/components/GuardianConsentCheck";
 import { BirthDatePicker } from "@/components/BirthDatePicker";
 import type { AssistLevel } from "@/types";
 
@@ -35,6 +36,7 @@ export default function SetupPage() {
   const [assistLevel, setAssistLevel] =
     useState<AssistLevel>(DEFAULT_ASSIST_LEVEL);
   const [agreed, setAgreed] = useState(false);
+  const [guardianAgreed, setGuardianAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placeholder] = useState(randomDisplayName);
@@ -55,7 +57,10 @@ export default function SetupPage() {
   const ageValid =
     derivedAge !== null && derivedAge >= 5 && derivedAge <= 120;
 
-  const canSubmit = ageValid && agreed && !busy;
+  // 16歳未満は保護者の同意（自己申告）も必須
+  const needGuardian = needsGuardianConsent(derivedAge);
+  const canSubmit =
+    ageValid && agreed && (!needGuardian || guardianAgreed) && !busy;
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -68,6 +73,7 @@ export default function SetupPage() {
         birthDate,
         assistLevel,
         acceptedTermsVersion: TERMS_VERSION,
+        guardianConsented: needGuardian && guardianAgreed,
       });
       router.replace("/");
     } catch (e) {
@@ -199,9 +205,15 @@ export default function SetupPage() {
               >
                 プライバシーポリシー
               </Link>
-              に同意します
+              （日本国外の事業者への情報の提供〈第5条〉を含む）に同意します
             </span>
           </label>
+          {needGuardian && (
+            <GuardianConsentCheck
+              checked={guardianAgreed}
+              onChange={setGuardianAgreed}
+            />
+          )}
 
           <button
             onClick={handleSubmit}

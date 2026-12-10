@@ -27,6 +27,48 @@ export const OPERATOR_NAME = "思索 / Mindmap 運営";
 /** サービスの対象年齢（下限） */
 export const MIN_SERVICE_AGE = 5;
 
+/**
+ * この年齢未満は、規約・ポリシー（海外移転を含む）への同意に保護者の同意が要る。
+ * 令和8年改正個人情報保護法（16歳未満は法定代理人を同意の相手とする）に先行して対応。
+ */
+export const GUARDIAN_CONSENT_AGE = 16;
+
+/** 保護者の同意が要る年齢か。年齢が分からない（誕生日未入力）あいだは false */
+export function needsGuardianConsent(age: number | null): boolean {
+  return age !== null && age < GUARDIAN_CONSENT_AGE;
+}
+
+/** プロフィールに残す、規約への同意の記録 */
+export interface ConsentRecord {
+  termsVersion?: number;
+  termsAcceptedAt?: number;
+  /** 16歳未満の利用者が、保護者の同意を得て規約に同意した日時 */
+  guardianConsentAt?: number;
+}
+
+/**
+ * プロフィール保存（全置換）で書く、同意の記録を組み立てる。
+ * - 今回同意したら版と日時を更新。保護者の同意つきならその日時も記録する
+ * - 同意を伴わない保存では、前の記録をそのまま引き継ぐ（落とすと消える）
+ * - 値の無い項目は持たない（Firestore は undefined を保存できない）
+ */
+export function consentFields(
+  input: { acceptedTermsVersion?: number; guardianConsented?: boolean },
+  profile: ConsentRecord | null | undefined,
+  now: number,
+): ConsentRecord {
+  const accepted = input.acceptedTermsVersion !== undefined;
+  const termsVersion = input.acceptedTermsVersion ?? profile?.termsVersion;
+  const termsAcceptedAt = accepted ? now : profile?.termsAcceptedAt;
+  const guardianConsentAt =
+    accepted && input.guardianConsented ? now : profile?.guardianConsentAt;
+  return {
+    ...(termsVersion !== undefined ? { termsVersion } : {}),
+    ...(termsAcceptedAt !== undefined ? { termsAcceptedAt } : {}),
+    ...(guardianConsentAt !== undefined ? { guardianConsentAt } : {}),
+  };
+}
+
 /** プロフィールが現行の利用規約に合意済みか */
 export function hasAcceptedCurrentTerms(profile: {
   termsVersion?: number;

@@ -10,7 +10,10 @@ import {
   TERMS_EFFECTIVE_DATE,
   TERMS_VERSION,
   hasAcceptedCurrentTerms,
+  needsGuardianConsent,
 } from "@/lib/terms";
+import { ageFromBirthDate } from "@/lib/ai-persona";
+import { GuardianConsentCheck } from "@/components/GuardianConsentCheck";
 
 /**
  * 既存ユーザー向け利用規約再合意画面（REL-03）。
@@ -31,6 +34,7 @@ function TermsAcceptInner() {
   const params = useSearchParams();
   const { user, profile, initializing, saveProfile } = useAuth();
   const [agreed, setAgreed] = useState(false);
+  const [guardianAgreed, setGuardianAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,8 +59,15 @@ function TermsAcceptInner() {
 
   if (initializing || !user || !profile) return <PageSkeleton lines={2} />;
 
+  // 16歳未満は保護者の同意（自己申告）も必須。年齢は誕生日から導出する
+  const age = profile.birthDate
+    ? ageFromBirthDate(profile.birthDate)
+    : profile.age;
+  const needGuardian = needsGuardianConsent(age);
+  const canAccept = agreed && (!needGuardian || guardianAgreed) && !busy;
+
   const handleAccept = async () => {
-    if (!agreed || busy) return;
+    if (!canAccept) return;
     setBusy(true);
     setError(null);
     try {
@@ -69,6 +80,7 @@ function TermsAcceptInner() {
         assistLevel: profile.assistLevel,
         showNameInCommunity: profile.showNameInCommunity,
         acceptedTermsVersion: TERMS_VERSION,
+        guardianConsented: needGuardian && guardianAgreed,
       });
       router.replace(nextPath);
     } catch (e) {
@@ -117,9 +129,15 @@ function TermsAcceptInner() {
               className="mt-0.5 h-4 w-4 shrink-0"
             />
             <span className="text-[13px] leading-[1.8] text-ink">
-              新しい利用規約とプライバシーポリシーに同意します
+              新しい利用規約とプライバシーポリシー（日本国外の事業者への情報の提供〈第5条〉を含む）に同意します
             </span>
           </label>
+          {needGuardian && (
+            <GuardianConsentCheck
+              checked={guardianAgreed}
+              onChange={setGuardianAgreed}
+            />
+          )}
 
           {error && (
             <div className="mt-4 rounded-[12px] bg-tint-danger px-4 py-3 text-[13px] text-danger">
@@ -129,7 +147,7 @@ function TermsAcceptInner() {
 
           <button
             onClick={handleAccept}
-            disabled={!agreed || busy}
+            disabled={!canAccept}
             className="btn-lift btn-primary mt-6 w-full py-4 text-[15px] disabled:opacity-40"
           >
             {busy ? "更新中…" : "同意して続ける"}

@@ -906,6 +906,63 @@ describe("2要素認証", () => {
 });
 
 // ---------- 年齢の申告・プロフィール削除・所有者の付け替え（セキュリティ監査） ----------
+// 16 歳未満が新しい規約（v4 以降）に同意するときは、保護者の同意の記録が要る。
+// 同意そのものは自己申告なので、ルールが強制するのは «記録の有無と型» だけ
+describe("保護者の同意（16歳未満）", () => {
+  const v4 = (extra: Record<string, unknown> = {}) => ({
+    termsVersion: 4,
+    termsAcceptedAt: now(),
+    ...extra,
+  });
+
+  it("15歳が v4 に同意するのに、保護者の同意の記録が無ければ拒否", async () => {
+    const db = verifiedCtx("g1").firestore();
+    await assertFails(db.doc("users/g1").set(validUserDoc("g1", { age: 15, ...v4() })));
+  });
+
+  it("15歳でも保護者の同意の記録があれば保存できる", async () => {
+    const db = verifiedCtx("g2").firestore();
+    await assertSucceeds(
+      db.doc("users/g2").set(
+        validUserDoc("g2", { age: 15, ...v4({ guardianConsentAt: now() }) }),
+      ),
+    );
+  });
+
+  it("旧版（v3）に同意したままの15歳は、記録が無くても通常どおり保存できる", async () => {
+    const db = verifiedCtx("g3").firestore();
+    await assertSucceeds(
+      db.doc("users/g3").set(
+        validUserDoc("g3", { age: 15, termsVersion: 3, termsAcceptedAt: now() }),
+      ),
+    );
+  });
+
+  it("16歳は保護者の同意の記録が無くても v4 に同意できる", async () => {
+    const db = verifiedCtx("g4").firestore();
+    await assertSucceeds(db.doc("users/g4").set(validUserDoc("g4", { age: 16, ...v4() })));
+  });
+
+  it("記録は数値（日時）のみ", async () => {
+    const db = verifiedCtx("g5").firestore();
+    await assertFails(
+      db.doc("users/g5").set(
+        validUserDoc("g5", { age: 15, ...v4({ guardianConsentAt: "yes" }) }),
+      ),
+    );
+  });
+
+  it("年齢の判定は申告値ではなく誕生日で行う（誕生日上 15 歳が age 16 と名乗っても要る）", async () => {
+    const db = verifiedCtx("g6").firestore();
+    // ルールは age と誕生日の ±1 のずれを許すので、age だけで判定すると素通りになる
+    await assertFails(
+      db.doc("users/g6").set(
+        validUserDoc("g6", { birthDate: birthDateForAge(15), age: 16, ...v4() }),
+      ),
+    );
+  });
+});
+
 describe("年齢の申告", () => {
   it("新規作成は誕生日が必須", async () => {
     const db = verifiedCtx("a1").firestore();

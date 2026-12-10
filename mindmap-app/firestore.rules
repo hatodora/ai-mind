@@ -84,7 +84,8 @@ service cloud.firestore {
         return d.keys().hasOnly(
             ['uid', 'email', 'displayName', 'age', 'birthDate', 'birthDateEdits',
              'photoURL', 'assistLevel', 'personality', 'showNameInCommunity',
-             'termsVersion', 'termsAcceptedAt', 'tutorialCompletedAt',
+             'termsVersion', 'termsAcceptedAt', 'guardianConsentAt',
+             'tutorialCompletedAt',
              'twoFactorEnabled', 'twoFactorEnabledAt',
              'role', 'createdAt', 'updatedAt'])
           && d.uid == uid
@@ -111,8 +112,21 @@ service cloud.firestore {
           && (!('termsVersion' in d)
               || (d.termsVersion is int && d.termsVersion >= 1))
           && (!('termsAcceptedAt' in d) || d.termsAcceptedAt is number)
+          && (!('guardianConsentAt' in d) || d.guardianConsentAt is number)
+          && guardianConsentOk()
           && (!('tutorialCompletedAt' in d) || d.tutorialCompletedAt is number)
           && d.createdAt is number && d.updatedAt is number;
+      }
+      // 16歳未満が v4 以降の規約に同意するときは、保護者の同意の記録が要る。
+      // 同意は自己申告なので、強制するのは «記録の有無» だけ。
+      // 年齢は申告値（±1 のずれが許される）ではなく、誕生日があればそこから導出する。
+      // 旧版に同意したままの人は、次の再同意（/terms/accept）までは対象外。
+      function guardianConsentOk() {
+        let d = request.resource.data;
+        let age = ('birthDate' in d) ? ageOn(d.birthDate) : d.age;
+        return age >= 16
+          || !('termsVersion' in d) || d.termsVersion < 4
+          || ('guardianConsentAt' in d);
       }
       // チュートリアル完走の記録は一度きり（TUT-03）。
       // 2回目以降のクリアで上書きさせない。プロフィール保存が全置換なので、
