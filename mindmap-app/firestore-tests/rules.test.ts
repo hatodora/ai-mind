@@ -556,7 +556,7 @@ describe("reports/{id}", () => {
   };
 
   it("退会者の通報（deleted__…、通報者 ID なし）は管理者しか読めない", async () => {
-    await seedReport({
+    const deleted = {
       id: "deleted__abc",
       targetType: "post",
       postId: "p1",
@@ -564,7 +564,8 @@ describe("reports/{id}", () => {
       status: "new",
       createdAt: now(),
       reporterDeletedAt: now(),
-    });
+    };
+    await seedReport(deleted);
     await assertFails(verifiedCtx("u1").firestore().doc("reports/deleted__abc").get());
     await assertFails(verifiedCtx("deleted").firestore().doc("reports/deleted__abc").get());
     await assertSucceeds(adminCtx("admin1").firestore().doc("reports/deleted__abc").get());
