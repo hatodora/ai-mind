@@ -10,6 +10,7 @@
  */
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret } from "firebase-functions/params";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -23,6 +24,7 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import Groq from "groq-sdk";
 import { reportError, reportEvent } from "./observability";
+import { anonymizeReportsOf, purgeExpiredReports } from "./reports";
 import {
   notifyDailyLimit,
   notifyInquiry,
@@ -572,7 +574,8 @@ export const revokeMapInvites = onCall(
 );
 
 // ---------- deleteAccount（REL-02）----------
-// 退会時に本人のデータを完全に削除する（＝匿名化しない）。
+// 退会時に本人のデータを削除する。例外は通報の記録で、通報者 ID を外して
+// 1 年保管する（プライバシーポリシー第6条。reports.ts）。
 // クライアントから直接消せないもの（他人の投稿へ書いた自コメント・
 // 共有マップからの離脱・Firestore サブコレクション一括削除・Auth 削除）を
 // Admin SDK でまとめて処理する。
@@ -587,6 +590,7 @@ export const revokeMapInvites = onCall(
 //   6. users/{uid} 本体
 //   7. 2要素認証の控え（twoFactorChallenges）・自分が発行した招待（invites）・
 //      自分が送ったお問い合わせ（inquiries。メールアドレスを含むため）
+//   7b. 自分が送った通報は消さず、通報者 ID を外した記録へ移す（1 年後に削除）
 //   8. Firebase Auth ユーザー本体（=次回以降ログイン不可）
 
 /** Firestore の batch は1回500操作までなので分割して commit する */
@@ -708,6 +712,9 @@ export const deleteAccount = onCall(
       (b: WriteBatch) => b.delete(db.doc(`twoFactorChallenges/${uid}`)),
     ]);
 
+    // ---- 7b. 通報の記録から通報者 ID を外す（記録自体は 1 年保管） ----
+    await anonymizeReportsOf(db, uid, Date.now());
+
     // ---- 8. Firebase Auth ユーザーを削除（=以降ログイン不可） ----
     // Firestore 側を先に消しておくと、Auth 削除だけ失敗しても再実行で完了できる
     try {
@@ -719,6 +726,16 @@ export const deleteAccount = onCall(
     }
 
     return { ok: true };
+  },
+);
+
+// ---------- purgeReports ----------
+// 退会から 1 年を過ぎた通報の記録を毎日削除する（プライバシーポリシー第6条）
+export const purgeReports = onSchedule(
+  { schedule: "every day 03:00", timeZone: "Asia/Tokyo", region: REGION },
+  async () => {
+    const n = await purgeExpiredReports(db, Date.now());
+    if (n > 0) console.log(`[purgeReports] ${n} 件の通報記録を削除しました`);
   },
 );
 

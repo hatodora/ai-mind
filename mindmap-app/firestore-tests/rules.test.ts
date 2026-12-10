@@ -555,6 +555,21 @@ describe("reports/{id}", () => {
     });
   };
 
+  it("退会者の通報（deleted__…、通報者 ID なし）は管理者しか読めない", async () => {
+    await seedReport({
+      id: "deleted__abc",
+      targetType: "post",
+      postId: "p1",
+      reason: "spam",
+      status: "new",
+      createdAt: now(),
+      reporterDeletedAt: now(),
+    });
+    await assertFails(verifiedCtx("u1").firestore().doc("reports/deleted__abc").get());
+    await assertFails(verifiedCtx("deleted").firestore().doc("reports/deleted__abc").get());
+    await assertSucceeds(adminCtx("admin1").firestore().doc("reports/deleted__abc").get());
+  });
+
   it("検証済みユーザーは投稿を通報できる", async () => {
     const db = verifiedCtx("u1").firestore();
     const r = postReport("u1", "p1");

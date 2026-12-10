@@ -455,8 +455,11 @@ service cloud.firestore {
       // ドキュメントに限るので、まだ存在しない対象も「無い」と取得できる。
       // 再通報による拒否と、それ以外の拒否（ルール未反映・検証切れ等）を
       // クライアントが見分けるために使う。一覧（list）は管理者のみ。
+      // 退会者の通報（deleted__…）は通報者 ID を外してあるので、管理者だけが読める
+      // （uid が偶然 "deleted" のアカウントに読ませない）。
       allow get: if isAdmin()
-        || (isSignedIn() && id.split('__')[0] == request.auth.uid);
+        || (isSignedIn() && id.split('__')[0] == request.auth.uid
+            && !id.matches('deleted__.*'));
       allow list, update, delete: if isAdmin();
       allow create: if isVerified() && validReport();
     }
