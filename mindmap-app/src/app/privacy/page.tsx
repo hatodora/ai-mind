@@ -13,6 +13,47 @@ export const metadata: Metadata = {
 };
 
 /** プライバシーポリシー（REL-03）。運営体制・法令改正時は文言を見直す */
+/**
+ * 第5条「外国にある第三者への提供」の表（法務レビュー 2026-12-10 への対応）。
+ * 事業者・国・措置は公開情報とユーザーの確認（Sentry・Resend は米国、Netlify は
+ * データ処理契約を締結、Firebase のデータ処理規約は同意済み）に基づく。
+ * 事業者や設定（リージョン）を変えたら、ここを更新して TERMS_VERSION を上げる。
+ */
+const OVERSEAS_RECIPIENTS = [
+  {
+    name: "Google LLC（Firebase Authentication、Cloud Functions、Google Analytics）",
+    country:
+      "米国（データベース〈Firestore〉と Cloud Functions の地域は日本〈東京〉）",
+    data: "メールアドレス、アカウント ID、利用状況の数値",
+    measures: "Google のデータ処理規約",
+  },
+  {
+    name: "Groq, Inc.（AI 推論）",
+    country:
+      "米国（データの保管）。推論は米国・カナダ・サウジアラビア・フィンランド・オーストラリア等の拠点で行われ、リクエストごとの国は当方では特定できません",
+    data: "マップのテーマ・ノード内容、年齢帯、AI パーソナリティ設定",
+    measures: "Groq Data Processing Addendum（2025年10月15日発効）",
+  },
+  {
+    name: "Netlify, Inc.（ホスティング）",
+    country: "米国",
+    data: "アクセスログ（IP アドレス等）",
+    measures: "Netlify のデータ処理契約",
+  },
+  {
+    name: "Functional Software, Inc.（Sentry。エラー収集）",
+    country: "米国",
+    data: "エラー情報、利用者 ID",
+    measures: "Sentry のデータ処理契約",
+  },
+  {
+    name: "Plus Five Five, Inc.（Resend。メール送信）",
+    country: "米国",
+    data: "メールアドレス、確認コード、運営への通知文の冒頭",
+    measures: "Resend のデータ処理契約",
+  },
+] as const;
+
 export default function PrivacyPage() {
   return (
     <main className="min-h-screen bg-page px-5 py-12">
@@ -86,6 +127,7 @@ export default function PrivacyPage() {
               <li>本サービスの提供・維持・改善・新機能の開発</li>
               <li>本人確認・認証・不正利用防止</li>
               <li>お問い合わせ・サポート対応</li>
+              <li>利用規約への違反への対応・コミュニティの安全確保</li>
               <li>統計処理（個人を特定しない形式）</li>
               <li>法令に基づく対応</li>
             </ul>
@@ -102,9 +144,8 @@ export default function PrivacyPage() {
               <li>利用者が設定した AI パーソナリティ設定</li>
             </ul>
             <p className="mt-3">
-              氏名・メールアドレスなど、
-              <strong className="mx-0.5">個人を特定する情報は AI プロバイダに送信しません</strong>
-              。
+              <strong>氏名・メールアドレスは AI プロバイダに送信しません。</strong>
+              ただし、マップの内容はアカウントに結びついた情報として扱い、次条の「外国にある第三者への提供」の対象としています。
             </p>
           </Section>
 
@@ -131,14 +172,43 @@ export default function PrivacyPage() {
 
           <Section title="5. 外国にある第三者への提供">
             <p>
-              上記の外部サービス（Google、Groq、Netlify、Sentry、Resend）は、米国を含む日本国外のサーバーで情報を処理することがあります。たとえば、データベース（Firestore）の保存先は日本（東京）のリージョンですが、認証・利用状況の計測・AI
-              推論・エラー収集・メール送信などの処理は、日本国外で行われることがあります。
+              当方は、以下の事業者に個人データの取扱いを委託しており、これらの事業者は日本国外で個人データを取り扱います。当方は、アカウント登録時に本条を確認のうえで同意をいただきます。16
+              歳未満の方については、保護者の方の同意をいただきます。
+            </p>
+            {/* 表だとスマホで列が画面外に隠れるので、事業者ごとに 4 項目を縦に並べる */}
+            <ul className="mt-3 space-y-3">
+              {OVERSEAS_RECIPIENTS.map((r) => (
+                <li
+                  key={r.name}
+                  className="rounded-[12px] border border-line bg-card p-4"
+                >
+                  <div className="font-semibold text-ink">{r.name}</div>
+                  <dl className="mt-2 grid grid-cols-[6.5em_1fr] gap-x-3 gap-y-1.5 text-[12.5px] leading-[1.7]">
+                    <dt className="text-placeholder">国</dt>
+                    <dd>{r.country}</dd>
+                    <dt className="text-placeholder">提供する情報</dt>
+                    <dd>{r.data}</dd>
+                    <dt className="text-placeholder">提供先の主な措置</dt>
+                    <dd>{r.measures}</dd>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3">
+              米国には、連邦レベルの包括的な個人情報保護法はなく、分野ごとの連邦法や州法によって個人情報が保護されています。また、事業者に政府の情報収集活動への協力を義務付ける制度があります。各国の制度の詳細は、個人情報保護委員会
+              <a
+                href="https://www.ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-1 text-accent-soft underline underline-offset-4 hover:no-underline"
+              >
+                「外国における個人情報の保護に関する制度等の調査」
+              </a>
+              をご確認ください。なお、フィンランドは EU
+              加盟国であり、個人情報保護委員会が日本と同等の水準にあると認めた国です。
             </p>
             <p className="mt-2">
-              各国・各事業者の個人情報の保護に関する制度や、事業者が講じている措置については、各事業者のプライバシーポリシー等をご確認ください。
-            </p>
-            <p className="mt-2">
-              利用者は、本サービスを利用することにより、情報が上記のとおり日本国外のサーバーで処理されることに同意したものとします。同意されない場合は、本サービスをご利用いただけません。
+              提供先の措置は、各事業者と当方との契約（データ処理契約）に基づきます。いずれも、利用目的の範囲内での取扱い、安全管理措置、再委託先の管理を定めています。
             </p>
           </Section>
 
@@ -164,7 +234,13 @@ export default function PrivacyPage() {
                 送信者のメールアドレスと通報者のアカウント ID は通知に含めません。
               </li>
               <li>
-                お問い合わせの記録は、アカウントを削除するとあわせて削除されます。通報の記録は、不正利用への対応の記録として、アカウントを削除したあとも運営が保管することがあります。
+                通報者の情報は、法令に基づく場合を除き、通報の対象となった利用者を含む第三者に開示しません。ただし、法令に基づく開示請求に応じることがあります。
+              </li>
+              <li>
+                お問い合わせの記録は、アカウントを削除するとあわせて削除されます。
+              </li>
+              <li>
+                通報の記録は、不正利用への対応のため、アカウント削除後 1 年間保管したのち削除します。アカウントを削除すると、通報の記録から通報者のアカウント ID を取り除きます。
               </li>
             </ul>
           </Section>
@@ -177,7 +253,10 @@ export default function PrivacyPage() {
                 を経過した時点で自動的に削除されます。
               </li>
               <li>
-                アカウント削除は設定画面から本人がいつでも実行できます。削除するとプロフィール・マインドマップ・投稿・コメント・ブックマークはすべて完全に削除され、復元できません（匿名化しての残存もありません）。
+                アカウント削除は設定画面から本人がいつでも実行できます。削除するとプロフィール・マインドマップ・投稿・コメント・ブックマークはすべて完全に削除され、復元できません。
+              </li>
+              <li>
+                ただし、通報の記録（第6条に定める期間）、アクセスログ・エラー情報・利用状況の計測データ（第5条の各事業者の保管期間に従います）、および法令により保存が必要な情報（法令の定める期間）は、アカウントの削除後も保管します。
               </li>
               <li>
                 削除できない事情がある場合（ログイン不可等）は
@@ -197,6 +276,10 @@ export default function PrivacyPage() {
               <li>本サービスは {MIN_SERVICE_AGE} 歳以上を対象としています。</li>
               <li>
                 コミュニティ投稿・コメント機能は、15歳以上の方のみ利用できます。
+              </li>
+              <li>
+                16
+                歳未満の方は、アカウント登録時（および規約の改定時）に、保護者の方の同意を得ていることを確認いただきます。
               </li>
               <li>
                 未成年の方は、保護者の同意を得たうえで本サービスをご利用ください。保護者の方は、本ポリシーおよび利用規約をご確認のうえ、必要に応じてお子様の利用を監督してください。
@@ -250,6 +333,11 @@ export default function PrivacyPage() {
               当方は、個人情報の漏えい・滅失または毀損の防止その他個人情報の安全管理のために必要かつ適切な措置を講じます。認証情報の管理には
               Firebase Authentication を、データ本体は Firestore
               のセキュリティルールによって最小限のアクセスに絞り込んで保護しています。
+            </p>
+            <p className="mt-2">
+              <strong>外的環境の把握</strong>:
+              データベース（Firestore）の保存先は日本（東京）ですが、提供している事業者の
+              Google LLC は米国の企業です。当方は、第5条に記載した国（米国など）の個人情報の保護に関する制度を把握したうえで、安全管理のための措置を講じています。また、運営への通知メール（第6条）は、外部の事業者が提供するメールサービスで受け取っています。
             </p>
           </Section>
 

@@ -10,9 +10,9 @@ import {
 // TERMS_VERSION を上げると、既存ユーザーは次回ログインで /terms/accept へ誘導される。
 // その判定はここ（hasAcceptedCurrentTerms）だけで決まる。
 describe("hasAcceptedCurrentTerms", () => {
-  it("v2 に合意済みの既存ユーザーは、v3 の規約に再合意が必要", () => {
-    expect(TERMS_VERSION).toBe(3);
-    expect(hasAcceptedCurrentTerms({ termsVersion: 2 })).toBe(false);
+  it("v3 に合意済みの既存ユーザーは、v4 の規約に再合意が必要", () => {
+    expect(TERMS_VERSION).toBe(4);
+    expect(hasAcceptedCurrentTerms({ termsVersion: 3 })).toBe(false);
   });
 
   it("現行バージョンに合意済みなら、再合意は要らない", () => {
