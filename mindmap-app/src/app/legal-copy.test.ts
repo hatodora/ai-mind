@@ -63,7 +63,27 @@ describe("公開する条文", () => {
     expect(terms).toContain("1 万円を上限とします");
   });
 
-  it("規約の版は 4", () => {
-    expect(TERMS_VERSION).toBe(4);
+  it("規約・ポリシーの変更は «使い続けたら同意とみなす» ではなく、再同意による", () => {
+    expect(terms).not.toContain("同意したものとみなします");
+    expect(privacy).not.toContain("同意したものとみなします");
+    expect(terms).toContain("同意いただくまでは本サービスの機能をご利用いただけません");
+    expect(privacy).toContain("次回ログイン時に変更後の本ポリシーへの同意をいただきます");
+  });
+
+  it("Google に送る情報に、計測の識別子・IP アドレス・端末情報と運営宛ての通知メールを含める", () => {
+    expect(privacy).toContain("Google Analytics の Cookie による識別子");
+    expect(privacy).toContain("運営宛ての通知メール（お問い合わせ・通報の内容と連絡先）");
+    expect(privacy).toContain(
+      "Google には Cookie による識別子、IP アドレス、端末・ブラウザの情報が送られます",
+    );
+  });
+
+  it("運営宛ての通知メールの受信先（Gmail）を明記する", () => {
+    expect(privacy).not.toContain("外部の事業者が提供するメールサービスで受け取っています");
+    expect(privacy).toContain("Google LLC（米国）の Gmail で受け取っています");
+  });
+
+  it("規約の版は 5", () => {
+    expect(TERMS_VERSION).toBe(5);
   });
 });

@@ -21,10 +21,10 @@ export const metadata: Metadata = {
  */
 const OVERSEAS_RECIPIENTS = [
   {
-    name: "Google LLC（Firebase Authentication、Cloud Functions、Google Analytics）",
+    name: "Google LLC（Firebase Authentication、Cloud Functions、Google Analytics、Gmail）",
     country:
       "米国（データベース〈Firestore〉と Cloud Functions の地域は日本〈東京〉）",
-    data: "メールアドレス、アカウント ID、利用状況の数値",
+    data: "メールアドレス、アカウント ID、利用状況の数値、Google Analytics の Cookie による識別子・IP アドレス・端末とブラウザの情報、運営宛ての通知メール（お問い合わせ・通報の内容と連絡先）",
     measures: "Google のデータ処理規約",
   },
   {
@@ -309,7 +309,7 @@ export default function PrivacyPage() {
                 マップのテーマ名・ノードの本文・結論など、利用者が書いた内容そのものは計測対象に含めません。
               </strong>
               Google Analytics は Cookie
-              を用いて利用者を識別します。ブラウザの設定や Google
+              を用いて利用者を識別します。計測の際、Google には Cookie による識別子、IP アドレス、端末・ブラウザの情報が送られます。ブラウザの設定や Google
               の提供するオプトアウト機能により、計測を拒否できます。
             </p>
           </Section>
@@ -337,7 +337,7 @@ export default function PrivacyPage() {
             <p className="mt-2">
               <strong>外的環境の把握</strong>:
               データベース（Firestore）の保存先は日本（東京）ですが、提供している事業者の
-              Google LLC は米国の企業です。当方は、第5条に記載した国（米国など）の個人情報の保護に関する制度を把握したうえで、安全管理のための措置を講じています。また、運営への通知メール（第6条）は、外部の事業者が提供するメールサービスで受け取っています。
+              Google LLC は米国の企業です。当方は、第5条に記載した国（米国など）の個人情報の保護に関する制度を把握したうえで、安全管理のための措置を講じています。また、運営への通知メール（第6条）は、Resend（第5条）から送信し、Google LLC（米国）の Gmail で受け取っています。
             </p>
           </Section>
 
@@ -359,7 +359,7 @@ export default function PrivacyPage() {
 
           <Section title="14. 本ポリシーの変更">
             <p>
-              当方は必要に応じて本ポリシーを変更することがあります。変更後の本ポリシーは、本サイトに掲示された時点から効力を生じます。実質的な変更については、次回ログイン時に再合意を求めることがあります。
+              当方は必要に応じて本ポリシーを変更することがあります。変更後の本ポリシーは、本サイトに掲示された時点から効力を生じます。個人情報の取扱いに関わる実質的な変更については、次回ログイン時に変更後の本ポリシーへの同意をいただきます。
             </p>
           </Section>
 
