@@ -83,6 +83,11 @@ describe("公開する条文", () => {
     expect(privacy).toContain("Google LLC（米国）の Gmail で受け取っています");
   });
 
+  it("開示等の請求には、運営者の氏名と住所も答える（個人情報保護法 32 条）", () => {
+    expect(privacy).not.toContain("遅滞なく運営者名を含めて回答します");
+    expect(privacy).toContain("運営者の氏名・住所を含めて回答します");
+  });
+
   it("規約の版は 5", () => {
     expect(TERMS_VERSION).toBe(5);
   });
