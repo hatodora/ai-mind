@@ -14,20 +14,29 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    if: secrets.NOTION_TOKEN && secrets.NOTION_DATABASE_ID
+    # ジョブの if では secrets を参照できない（ワークフローファイルが不正になり、
+    # main への push のたびに失敗していた）。シークレットの有無は各ステップで見る
 
     steps:
+      - name: Skip when Notion secrets are not set
+        if: ${{ env.NOTION_TOKEN == '' || env.NOTION_DATABASE_ID == '' }}
+        run: echo "NOTION_TOKEN / NOTION_DATABASE_ID が未設定のため同期を省略します"
+
       - uses: actions/checkout@v4
+        if: ${{ env.NOTION_TOKEN != '' && env.NOTION_DATABASE_ID != '' }}
 
       - name: Setup Node.js
+        if: ${{ env.NOTION_TOKEN != '' && env.NOTION_DATABASE_ID != '' }}
         uses: actions/setup-node@v4
         with:
-          node-version: "18"
+          node-version: "22"
 
       - name: Install dependencies
+        if: ${{ env.NOTION_TOKEN != '' && env.NOTION_DATABASE_ID != '' }}
         run: npm install @notionhq/client dotenv
 
       - name: Sync TASKS.md to Notion
+        if: ${{ env.NOTION_TOKEN != '' && env.NOTION_DATABASE_ID != '' }}
         run: node scripts/sync-notion.js
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
